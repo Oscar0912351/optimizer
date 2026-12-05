@@ -1,0 +1,118 @@
+# Security, only in All in (03 §4.5, §4.6).
+
+[[tweak]]
+id = "security.memory-integrity.off"
+tier = "allin"
+group = "performance"
+costs = ["security"]
+evidence = "A"
+effect = "documented"
+applies_when = 'security.vbs != "off" or security.memory_integrity_running'
+reboot = "required"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
+    "https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SYSTEM\CurrentControlSet\Control\DeviceGuard'
+name = "EnableVirtualizationBasedSecurity"
+value = { dword = 0 }
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity'
+name = "Enabled"
+value = { dword = 0 }
+
+[[tweak]]
+id = "security.vmp.off"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "A"
+effect = "documented"
+reboot = "required"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
+]
+
+[[tweak.op]]
+type = "optional_feature"
+name = "VirtualMachinePlatform"
+enabled = false
+
+[[tweak]]
+id = "security.cpu-mitigations.off"
+tier = "allin"
+group = "performance"
+costs = ["security"]
+evidence = "B"
+effect = "documented"
+reboot = "required"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/servicing/os/windows/2019/11/kb4073119-windows-client-guidance-for-it-pros-to-protect-against-silicon-based-microarchitectural-an",
+    "https://www.microsoft.com/en-us/security/blog/2018/01/09/understanding-the-performance-impact-of-spectre-and-meltdown-mitigations-on-windows-systems/",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+name = "FeatureSettingsOverride"
+value = { dword = 3 }
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+name = "FeatureSettingsOverrideMask"
+value = { dword = 3 }
+
+[[tweak]]
+id = "security.bitlocker.off"
+tier = "allin"
+group = "performance"
+costs = ["security", "irreversible"]
+evidence = "B"
+effect = "documented"
+applies_when = "not security.system_drive_encryption.hardware"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://www.tomshardware.com/news/windows-software-bitlocker-slows-performance"]
+
+[[tweak.op]]
+type = "disk_encryption"
+drive = "system"
+decrypted = true
+
+[[tweak]]
+id = "security.defender-realtime.off"
+tier = "allin"
+group = "performance"
+costs = ["security"]
+evidence = "B"
+effect = "documented"
+applies_when = 'security.defender_mode == "Normal" and os.edition != "home"'
+blocked_when = { when = "security.tamper_protection", reason = "tamper_protection" }
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview",
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-microsoftdefenderantivirus",
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-defender",
+    "https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-performance-issues",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection'
+name = "DisableRealtimeMonitoring"
+value = { dword = 1 }

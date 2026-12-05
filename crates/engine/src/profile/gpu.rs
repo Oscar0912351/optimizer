@@ -25,6 +25,9 @@ pub struct GpuInfo {
     /// Date of the installed driver. Only its age can be shown; the engine has
     /// no network and cannot know whether a newer one exists (02 §5).
     pub driver_date: Probe<String>,
+    /// The adapter and its driver support hardware-accelerated GPU
+    /// scheduling (WDDM 2.7 capability, 03 §4.2).
+    pub hags_supported: Probe<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +207,10 @@ pub(crate) fn read() -> ProbeResult<Vec<Adapter>> {
                         property::<u64>(&adapter, DriverVersion).map(version_text),
                     ),
                     driver_date: probe("gpu.driver_date", driver_date),
+                    hags_supported: probe(
+                        "gpu.hags_supported",
+                        crate::sys::d3dkmt::hags_supported(luid),
+                    ),
                 },
             });
         }

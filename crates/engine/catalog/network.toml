@@ -1,0 +1,44 @@
+# Network (03 §4.4). The keyword is written on every active wired adapter
+# whose driver offers it.
+
+[[tweak]]
+id = "network.eee.off"
+tier = "allin"
+group = "performance"
+costs = ["power"]
+evidence = "A"
+effect = "documented"
+applies_when = 'any(network, kind == "wired" and keywords has "*EEE") and not environment.virtual_machine'
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management",
+    "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/31.3/other-power-options/",
+]
+
+[[tweak.op]]
+type = "device_setting"
+class = "net"
+keyword = "*EEE"
+value = "0"
+
+[[tweak]]
+id = "network.interrupt-moderation.off"
+tier = "allin"
+group = "performance"
+costs = ["power"]
+evidence = "B"
+effect = "documented"
+applies_when = 'any(network, kind == "wired" and keywords has "*InterruptModeration") and not environment.virtual_machine'
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords",
+    "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/31.3/interrupt-moderation-rate/",
+]
+
+[[tweak.op]]
+type = "device_setting"
+class = "net"
+keyword = "*InterruptModeration"
+value = "0"

@@ -1,0 +1,44 @@
+# Power (03 §4.1).
+
+[[tweak]]
+id = "power.mode.best-performance"
+tier = "optimized"
+group = "performance"
+costs = ["power"]
+evidence = "A"
+effect = "documented"
+applies_when = 'power.active_scheme.personality == "balanced" and not environment.virtual_machine'
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows",
+    "https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/customize-power-slider",
+]
+
+[[tweak.op]]
+type = "power_mode"
+source = "ac"
+mode = "best_performance"
+
+[[tweak]]
+id = "power.plan.performance"
+tier = "allin"
+group = "performance"
+costs = ["power"]
+evidence = "B"
+effect = "documented"
+applies_when = "not power.modern_standby and not cpu.x3d_dual_ccd and not environment.virtual_machine"
+replaces = ["power.mode.best-performance"]
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/win32/power/power-policy-settings",
+    "https://learn.microsoft.com/en-us/archive/technet-wiki/52059.windows-10-the-ultimate-performance-power-policy",
+    "https://www.tomshardware.com/news/amd-ryzen-7000x3d-install-guide",
+    "https://www.notebookcheck.net/AMD-Ryzen-9-9950X3D-Review-Ryzen-7-9800X3D-levels-of-gaming-performance-and-power-efficiency-for-50-markup-over-the-Ryzen-9-9950X.976049.0.html",
+]
+
+[[tweak.op]]
+type = "power_scheme"
+scheme = "7766d901-dd51-4012-af0f-e05a1ed66aff"
+base = "high_performance"

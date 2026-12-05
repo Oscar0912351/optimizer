@@ -1,0 +1,89 @@
+# Games and display (03 §4.2). `gaming.vrr.on` and `display.refresh-rate.max`
+# are not here yet: see DECISIONS (fase 3).
+
+[[tweak]]
+id = "gaming.game-mode.on"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://blogs.windows.com/windowsexperience/2017/05/01/windows-10-tip-get-power-windows-10-pc-game-mode/",
+    "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "user"
+key = 'Software\Microsoft\GameBar'
+name = "AutoGameModeEnabled"
+value = { dword = 1 }
+# Game Mode is on by default; an absent value is on.
+default = { dword = 1 }
+
+[[tweak]]
+id = "gaming.windowed-optimizations.on"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11",
+    "https://learn.microsoft.com/en-us/answers/questions/3996584/hdr-video-streaming-keeps-turning-on-at-restart",
+]
+
+[[tweak.op]]
+type = "registry_string_field"
+hive = "user"
+key = 'Software\Microsoft\DirectX\UserGpuPreferences'
+name = "DirectXUserGlobalSettings"
+field = "SwapEffectUpgradeEnable"
+value = "1"
+
+[[tweak]]
+id = "gaming.hags.on"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "B"
+effect = "documented"
+applies_when = "any(gpus, hags_supported) and not environment.virtual_machine"
+reboot = "required"
+lifecycle = "candidate"
+sources = [
+    "https://devblogs.microsoft.com/directx/hardware-accelerated-gpu-scheduling/",
+    "https://developer.nvidia.com/rtx/streamline/get-started",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+name = "HwSchMode"
+value = { dword = 2 }
+
+[[tweak]]
+id = "gaming.background-recording.off"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "B"
+effect = "documented"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Windows\GameDVR'
+name = "AllowGameDVR"
+value = { dword = 0 }

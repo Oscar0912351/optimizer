@@ -1,0 +1,22 @@
+# User interface, only in All in (03 §4.8).
+
+[[tweak]]
+id = "ui.visual-effects.best-performance"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "A"
+effect = "documented"
+reboot = "sign_out"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "user"
+key = 'Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects'
+name = "VisualFXSetting"
+# 2 is "Adjust for best performance".
+value = { dword = 2 }

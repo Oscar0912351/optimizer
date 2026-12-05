@@ -1,0 +1,37 @@
+# Storage (03 §4.9). Both put a Windows default back.
+
+[[tweak]]
+id = "storage.trim.on"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+applies_when = 'any(storage.disks, is_system and media == "ssd")'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-behavior"]
+
+[[tweak.op]]
+type = "volume_setting"
+setting = "delete_notify"
+filesystem = "ntfs"
+enabled = true
+
+[[tweak]]
+id = "storage.optimize-schedule.on"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/defragment-optimize-your-data-drives-in-windows",
+]
+
+[[tweak.op]]
+type = "scheduled_task"
+path = '\Microsoft\Windows\Defrag\ScheduledDefrag'
+enabled = true

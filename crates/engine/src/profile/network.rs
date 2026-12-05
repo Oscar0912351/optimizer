@@ -6,8 +6,15 @@ use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GetIfTable2, MIB_IF_ROW2, MIB_IF_TABLE2,
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
 use super::{failed, probe, Probe, ProbeResult, UnknownReason};
+use crate::sys::registry;
+
+/// The network adapter device class. Each adapter driver has a numbered
+/// subkey with its advanced properties (03 §4.4).
+pub(crate) const NET_CLASS: &str =
+    r"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NetAdapter {
@@ -16,6 +23,16 @@ pub struct NetAdapter {
     /// The user-editable alias is not read.
     pub name: Probe<String>,
     pub link_speed_bps: Probe<u64>,
+    /// Standardized advanced-property keywords the driver offers, for
+    /// example `*EEE` or `*InterruptModeration` (03 §4.4, kilde 20).
+    pub keywords: Probe<Vec<String>>,
+}
+
+/// An adapter with the subkey of its driver under `NET_CLASS`, for example
+/// `0001`. The subkey is not part of the profile.
+pub(crate) struct Adapter {
+    pub info: NetAdapter,
+    pub class_key: ProbeResult<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +64,39 @@ fn kind(medium: i32) -> Option<NetKind> {
     }
 }
 
-fn adapter(row: &MIB_IF_ROW2) -> Option<NetAdapter> {
+/// The driver subkey whose `NetCfgInstanceId` is the interface GUID.
+fn class_keys() -> ProbeResult<Vec<(String, String)>> {
+    let keys = registry::subkeys(HKEY_LOCAL_MACHINE, NET_CLASS)?.unwrap_or_default();
+    let mut found = Vec::new();
+    for key in keys
+        .into_iter()
+        .filter(|k| k.bytes().all(|b| b.is_ascii_digit()))
+    {
+        let path = format!(r"{NET_CLASS}\{key}");
+        if let Ok(Some(id)) = registry::read_string(HKEY_LOCAL_MACHINE, &path, "NetCfgInstanceId") {
+            found.push((
+                id.trim_matches(|c| c == '{' || c == '}')
+                    .to_ascii_lowercase(),
+                key,
+            ));
+        }
+    }
+    Ok(found)
+}
+
+/// Keywords under `Ndi\params` that start with `*`, sorted.
+pub(crate) fn keywords(class_key: &str) -> ProbeResult<Vec<String>> {
+    let path = format!(r"{NET_CLASS}\{class_key}\Ndi\params");
+    let mut found: Vec<String> = registry::subkeys(HKEY_LOCAL_MACHINE, &path)?
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|k| k.starts_with('*'))
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+fn adapter(row: &MIB_IF_ROW2, keys: &ProbeResult<Vec<(String, String)>>) -> Option<Adapter> {
     let flags = row.InterfaceAndOperStatusFlags._bitfield;
     if flags & HARDWARE_INTERFACE == 0
         || flags & FILTER_INTERFACE != 0
@@ -64,14 +113,35 @@ fn adapter(row: &MIB_IF_ROW2) -> Option<NetAdapter> {
     };
     let name = crate::sys::clean(&crate::sys::from_wide(&row.Description))
         .ok_or_else(|| failed("adapter has no name"));
-    Some(NetAdapter {
-        kind,
-        name: probe("network.adapter.name", name),
-        link_speed_bps: probe("network.adapter.link_speed_bps", link_speed),
+    let guid = super::power::guid_text(&row.InterfaceGuid);
+    let class_key = keys.as_ref().map_err(Clone::clone).and_then(|keys| {
+        keys.iter()
+            .find(|(id, _)| *id == guid)
+            .map(|(_, key)| key.clone())
+            .ok_or_else(|| failed("adapter has no driver key"))
+    });
+    let keywords = class_key.clone().and_then(|key| keywords(&key));
+    Some(Adapter {
+        info: NetAdapter {
+            kind,
+            name: probe("network.adapter.name", name),
+            link_speed_bps: probe("network.adapter.link_speed_bps", link_speed),
+            keywords: probe("network.adapter.keywords", keywords),
+        },
+        class_key,
     })
 }
 
 pub(crate) fn read() -> ProbeResult<Vec<NetAdapter>> {
+    Ok(adapters()?.into_iter().map(|a| a.info).collect())
+}
+
+/// The active physical adapters with their driver subkeys.
+pub(crate) fn adapters() -> ProbeResult<Vec<Adapter>> {
+    let keys = class_keys();
+    if let Err(reason) = &keys {
+        log::warn!("scan: network driver keys could not be read: {reason}");
+    }
     let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
     // SAFETY: GetIfTable2 allocates the table, which is read within its
     // entry count and freed with FreeMibTable.
@@ -82,7 +152,7 @@ pub(crate) fn read() -> ProbeResult<Vec<NetAdapter>> {
         }
         let rows =
             std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
-        let adapters = rows.iter().filter_map(adapter).collect();
+        let adapters = rows.iter().filter_map(|row| adapter(row, &keys)).collect();
         FreeMibTable(table.cast());
         Ok(adapters)
     }

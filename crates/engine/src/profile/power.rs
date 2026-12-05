@@ -8,8 +8,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::Power::{
     CallNtPowerInformation, GetSystemPowerStatus, PowerDeterminePlatformRoleEx, PowerEnumerate,
-    PowerGetActiveScheme, PowerReadFriendlyName, SystemPowerCapabilities, ACCESS_SCHEME,
-    POWER_PLATFORM_ROLE_V2, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
+    PowerGetActiveScheme, PowerReadACValueIndex, PowerReadFriendlyName, SystemPowerCapabilities,
+    ACCESS_SCHEME, POWER_PLATFORM_ROLE_V2, SYSTEM_POWER_CAPABILITIES, SYSTEM_POWER_STATUS,
 };
 
 use super::{failed, probe, Probe, ProbeResult, UnknownReason};
@@ -39,6 +39,44 @@ pub struct PowerScheme {
     /// Lower-case GUID without braces.
     pub guid: String,
     pub name: Probe<String>,
+    /// The base plan Windows considers the scheme derived from. A copy of
+    /// Balanced keeps `balanced` (03 §4.1).
+    pub personality: Probe<Personality>,
+}
+
+/// `GUID_POWERSCHEME_PERSONALITY` of a scheme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Personality {
+    PowerSaver,
+    HighPerformance,
+    Balanced,
+}
+
+const NO_SUBGROUP: GUID = GUID::from_u128(0xfea3413e_7e05_4911_9a71_700331f1c294);
+const PERSONALITY: GUID = GUID::from_u128(0x245d8541_3943_4422_b025_13a784f679b7);
+
+fn personality(scheme: &GUID) -> ProbeResult<Personality> {
+    let mut index = 0u32;
+    // SAFETY: plain output value.
+    let status = unsafe {
+        PowerReadACValueIndex(
+            None,
+            Some(scheme),
+            Some(&NO_SUBGROUP),
+            Some(&PERSONALITY),
+            &mut index,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Err(crate::sys::win32(status));
+    }
+    match index {
+        0 => Ok(Personality::PowerSaver),
+        1 => Ok(Personality::HighPerformance),
+        2 => Ok(Personality::Balanced),
+        other => Err(failed(&format!("unknown power plan personality {other}"))),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,10 +184,11 @@ fn scheme(guid: &GUID) -> PowerScheme {
     PowerScheme {
         guid: guid_text(guid),
         name: probe("power.scheme.name", friendly_name(guid)),
+        personality: probe("power.scheme.personality", personality(guid)),
     }
 }
 
-fn active_scheme() -> ProbeResult<PowerScheme> {
+pub(crate) fn active_scheme() -> ProbeResult<PowerScheme> {
     let mut active: *mut GUID = std::ptr::null_mut();
     // SAFETY: the GUID is allocated by the API and freed with LocalFree.
     unsafe {

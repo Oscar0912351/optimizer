@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use log::{Level, Log, Metadata, Record};
+use ossi_engine::catalog::Catalog;
 use ossi_engine::measure::{self, Cancel, Comparison, Measurement, Phase};
-use ossi_engine::profile;
+use ossi_engine::planner::{self, Preferences};
+use ossi_engine::scan::{self, ScanResult};
 use time::OffsetDateTime;
 
 #[derive(Parser)]
@@ -29,8 +31,24 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Scan this PC (read-only) and print the system profile.
+    /// Scan this PC (read-only) and print the system profile with the state
+    /// of every tweak in the catalogue.
     Scan {
+        /// One line instead of indented JSON.
+        #[arg(long)]
+        compact: bool,
+    },
+    /// Build both plans (read-only) and print them.
+    Plan {
+        /// Plan from a file written by `scan` instead of scanning now.
+        #[arg(long)]
+        scan: Option<PathBuf>,
+        /// Deselections as JSON: `{"excluded": ["<tweak id>", ...]}`.
+        #[arg(long)]
+        preferences: Option<PathBuf>,
+        /// Deselect a tweak, or one startup app as `<tweak>/<entry>`.
+        #[arg(long)]
+        exclude: Vec<String>,
         /// One line instead of indented JSON.
         #[arg(long)]
         compact: bool,
@@ -78,7 +96,8 @@ struct Compared<'a> {
     comparisons: Vec<Comparison>,
 }
 
-fn read_measurement(path: &Path) -> Result<Measurement, String> {
+/// A text file in UTF-8 or UTF-16 LE.
+fn read_text(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path)
         .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
     // Windows PowerShell's `>` writes UTF-16 LE with a BOM; UTF-8 may have one.
@@ -91,8 +110,16 @@ fn read_measurement(path: &Path) -> Result<Measurement, String> {
         ),
         None => String::from_utf8_lossy(&bytes).into_owned(),
     };
-    let file: MeasureFile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("{} is not a measurement: {error}", path.display()))?;
+    Ok(text.trim_start_matches('\u{feff}').to_owned())
+}
+
+fn read_json<T: serde::de::DeserializeOwned>(path: &Path, what: &str) -> Result<T, String> {
+    serde_json::from_str(&read_text(path)?)
+        .map_err(|error| format!("{} is not {what}: {error}", path.display()))
+}
+
+fn read_measurement(path: &Path) -> Result<Measurement, String> {
+    let file: MeasureFile = read_json(path, "a measurement")?;
     Ok(match file {
         MeasureFile::Compared { measurement } | MeasureFile::Plain(measurement) => measurement,
     })
@@ -146,6 +173,82 @@ fn run_measure(
             ExitCode::from(2)
         }
     }
+}
+
+fn embedded_catalog() -> Result<Catalog, ExitCode> {
+    Catalog::embedded().map_err(|errors| {
+        for error in errors {
+            eprintln!("[error] catalogue: {error}");
+        }
+        ExitCode::FAILURE
+    })
+}
+
+fn run_scan(catalog: &Catalog, compact: bool) -> Result<ScanResult, ExitCode> {
+    let result = scan::scan(catalog, |progress| {
+        eprintln!(
+            "scan: {:?} ({}/{})",
+            progress.step, progress.completed, progress.total
+        );
+    });
+    match result {
+        Ok(result) => {
+            eprintln!("scan: done in {} ms", result.duration_ms);
+            Ok(result)
+        }
+        Err(error) => {
+            eprintln!("[error] {error}");
+            print_json(&error, compact);
+            Err(ExitCode::from(2))
+        }
+    }
+}
+
+fn run_plan(
+    scan: Option<&Path>,
+    preferences: Option<&Path>,
+    exclude: Vec<String>,
+    compact: bool,
+) -> ExitCode {
+    let catalog = match embedded_catalog() {
+        Ok(catalog) => catalog,
+        Err(code) => return code,
+    };
+    let mut prefs = match preferences.map(|p| read_json::<Preferences>(p, "preferences")) {
+        None => Preferences::default(),
+        Some(Ok(prefs)) => prefs,
+        Some(Err(message)) => {
+            eprintln!("[error] {message}");
+            return ExitCode::from(2);
+        }
+    };
+    prefs.excluded.extend(exclude);
+    let result = match scan {
+        Some(path) => match read_json::<ScanResult>(path, "a scan") {
+            Ok(result) => result,
+            Err(message) => {
+                eprintln!("[error] {message}");
+                return ExitCode::from(2);
+            }
+        },
+        None => match run_scan(&catalog, compact) {
+            Ok(result) => result,
+            Err(code) => return code,
+        },
+    };
+    if result.catalog_version != catalog.version {
+        eprintln!(
+            "[error] the scan is from catalogue version {}, this build has {}; scan again",
+            result.catalog_version, catalog.version
+        );
+        return ExitCode::from(2);
+    }
+    let plans = planner::build_plans(&result, &catalog, &prefs);
+    eprintln!(
+        "plan: optimized {} tweaks, all in {} tweaks",
+        plans.optimized.summary.count, plans.all_in.summary.count
+    );
+    print_json(&plans, compact)
 }
 
 struct StderrLog {
@@ -205,24 +308,21 @@ fn main() -> ExitCode {
 
     match cli.command {
         Command::Scan { compact } => {
-            let result = profile::scan(|progress| {
-                eprintln!(
-                    "scan: {:?} ({}/{})",
-                    progress.step, progress.completed, progress.total
-                );
-            });
-            match result {
-                Ok(profile) => {
-                    eprintln!("scan: done in {} ms", profile.duration_ms);
-                    print_json(&profile, compact)
-                }
-                Err(error) => {
-                    eprintln!("[error] {error}");
-                    print_json(&error, compact);
-                    ExitCode::from(2)
-                }
+            let catalog = match embedded_catalog() {
+                Ok(catalog) => catalog,
+                Err(code) => return code,
+            };
+            match run_scan(&catalog, compact) {
+                Ok(result) => print_json(&result, compact),
+                Err(code) => code,
             }
         }
+        Command::Plan {
+            scan,
+            preferences,
+            exclude,
+            compact,
+        } => run_plan(scan.as_deref(), preferences.as_deref(), exclude, compact),
         Command::Measure {
             phase,
             boot_since,

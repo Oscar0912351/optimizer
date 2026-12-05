@@ -1,15 +1,16 @@
 //! The read-only system scan (02). Produces a `SystemProfile`; writes nothing.
 
+pub(crate) mod apps;
 mod cpu;
 mod display;
 mod environment;
 mod gpu;
 mod memory;
-mod network;
+pub(crate) mod network;
 mod os;
 mod power;
 mod probe;
-mod security;
+pub(crate) mod security;
 mod storage;
 pub mod support;
 pub mod user;
@@ -19,6 +20,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+pub use apps::AppsInfo;
 pub use cpu::{CpuInfo, CpuVendor};
 pub use display::{DisplayInfo, DisplayMode};
 pub use environment::{EnvInfo, RebootReason};
@@ -26,8 +28,8 @@ pub use gpu::{GpuInfo, GpuKind, GpuVendor};
 pub use memory::{FormFactor, MemoryInfo, MemoryKind, MemoryModule};
 pub use network::{NetAdapter, NetKind};
 pub use os::{Arch, Edition, OsInfo, ProductType};
-pub(crate) use power::source as power_source;
-pub use power::{Chassis, PlatformRole, PowerInfo, PowerScheme, PowerSource};
+pub(crate) use power::{active_scheme, source as power_source};
+pub use power::{Chassis, Personality, PlatformRole, PowerInfo, PowerScheme, PowerSource};
 pub(crate) use probe::{failed, probe, probe_in, ProbeResult};
 pub use probe::{Probe, UnknownReason};
 pub use security::{
@@ -41,7 +43,7 @@ use crate::sys::smbios::Smbios;
 use crate::sys::wmi::ComScope;
 
 /// Raised whenever the profile's JSON shape changes.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// Everything the scan knows about the machine (02 §6). Fields that can be
 /// missing are `Probe`s. Contains no computer name, user name, serial
@@ -63,10 +65,11 @@ pub struct SystemProfile {
     pub chassis: Probe<Chassis>,
     pub security: SecurityInfo,
     pub environment: EnvInfo,
+    pub apps: AppsInfo,
 }
 
-/// Steps reported while scanning (02 §8). The tweak-state step follows with
-/// the catalogue (09 fase 3).
+/// Steps reported while scanning (02 §8). The last, tweak state, is
+/// reported by `crate::scan::scan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScanStep {
@@ -78,10 +81,11 @@ pub enum ScanStep {
     Network,
     Power,
     Security,
+    TweakState,
 }
 
 impl ScanStep {
-    pub const ALL: [ScanStep; 8] = [
+    pub const ALL: [ScanStep; 9] = [
         ScanStep::Windows,
         ScanStep::Cpu,
         ScanStep::Memory,
@@ -90,6 +94,7 @@ impl ScanStep {
         ScanStep::Network,
         ScanStep::Power,
         ScanStep::Security,
+        ScanStep::TweakState,
     ];
 }
 
@@ -114,7 +119,11 @@ pub enum ScanError {
 
 /// Scans the machine. Reads only. A failing source makes its field unknown
 /// and the scan continues; it stops only when the system is not supported.
-pub fn scan(mut on_progress: impl FnMut(ScanProgress)) -> Result<SystemProfile, ScanError> {
+/// `package_families` are the packaged apps the catalogue asks about.
+pub fn scan(
+    package_families: &[String],
+    mut on_progress: impl FnMut(ScanProgress),
+) -> Result<SystemProfile, ScanError> {
     let started = Instant::now();
     let scanned_at = OffsetDateTime::now_utc();
     let _com = ComScope::enter();
@@ -136,6 +145,7 @@ pub fn scan(mut on_progress: impl FnMut(ScanProgress)) -> Result<SystemProfile, 
         log::warn!("scan: SMBIOS could not be read: {reason}");
     }
     let environment = environment::read(&smbios);
+    let apps = apps::read(package_families, &environment);
 
     step(ScanStep::Cpu);
     let cpu = cpu::read();
@@ -186,5 +196,6 @@ pub fn scan(mut on_progress: impl FnMut(ScanProgress)) -> Result<SystemProfile, 
         chassis,
         security,
         environment,
+        apps,
     })
 }

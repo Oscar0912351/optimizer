@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "scanned_at": "2026-12-05T12:00:00Z",
   "duration_ms": 450,
   "os": {
@@ -58,6 +58,9 @@
         },
         "driver_date": {
           "known": "2026-10-30"
+        },
+        "hags_supported": {
+          "known": true
         }
       },
       {
@@ -76,6 +79,9 @@
         },
         "driver_date": {
           "known": "2026-10-30"
+        },
+        "hags_supported": {
+          "known": false
         }
       }
     ]
@@ -181,6 +187,18 @@
         },
         "link_speed_bps": {
           "known": 1000000000
+        },
+        "keywords": {
+          "known": [
+            "*EEE",
+            "*FlowControl",
+            "*InterruptModeration",
+            "*JumboPacket",
+            "*LsoV2IPv4",
+            "*LsoV2IPv6",
+            "*SpeedDuplex",
+            "*WakeOnMagicPacket"
+          ]
         }
       }
     ]
@@ -197,6 +215,9 @@
         "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
         "name": {
           "known": "Balanced"
+        },
+        "personality": {
+          "known": "balanced"
         }
       }
     },
@@ -206,18 +227,27 @@
           "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
           "name": {
             "known": "Balanced"
+          },
+          "personality": {
+            "known": "balanced"
           }
         },
         {
           "guid": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
           "name": {
             "known": "High performance"
+          },
+          "personality": {
+            "known": "high_performance"
           }
         },
         {
           "guid": "a1841308-3541-4fab-bc81-f71556f20b4a",
           "name": {
             "known": "Power saver"
+          },
+          "personality": {
+            "known": "power_saver"
           }
         }
       ]
@@ -271,7 +301,10 @@
     "system_drive_encryption": {
       "known": {
         "protection": "off",
-        "conversion": "fully_decrypted"
+        "conversion": "fully_decrypted",
+        "hardware": {
+          "known": false
+        }
       }
     },
     "secure_boot": {
@@ -297,6 +330,17 @@
     "elevated": true,
     "process_is_interactive_user": {
       "known": true
+    }
+  },
+  "apps": {
+    "edge_installed": {
+      "known": true
+    },
+    "packages": {
+      "known": [
+        "Microsoft.Copilot_8wekyb3d8bbwe",
+        "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe"
+      ]
     }
   }
 }

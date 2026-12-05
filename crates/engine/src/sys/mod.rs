@@ -1,11 +1,16 @@
-//! Thin, safe wrappers over the Windows APIs the scan reads.
+//! Thin, safe wrappers over the Windows APIs the engine reads.
 
+pub(crate) mod d3dkmt;
 pub(crate) mod devices;
 pub(crate) mod eventlog;
+pub(crate) mod packages;
 pub(crate) mod pdh;
 pub(crate) mod registry;
 pub(crate) mod services;
+pub(crate) mod shell;
+pub(crate) mod signature;
 pub(crate) mod smbios;
+pub(crate) mod tasks;
 pub(crate) mod token;
 pub(crate) mod wmi;
 

@@ -55,10 +55,13 @@ pub struct UacInfo {
     pub secure_desktop: Probe<bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DriveEncryption {
     pub protection: Protection,
     pub conversion: Conversion,
+    /// The drive encrypts itself (eDrive). Software encryption is what costs
+    /// SSD performance (03 §4.5).
+    pub hardware: Probe<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,8 +91,8 @@ pub enum SecureBoot {
     Unsupported,
 }
 
-const DEFENDER: &str = r"ROOT\Microsoft\Windows\Defender";
-const SECURITY_CENTER: &str = r"ROOT\SecurityCenter2";
+pub(crate) const DEFENDER: &str = r"ROOT\Microsoft\Windows\Defender";
+pub(crate) const SECURITY_CENTER: &str = r"ROOT\SecurityCenter2";
 const DEVICE_GUARD: &str = r"ROOT\Microsoft\Windows\DeviceGuard";
 const VOLUME_ENCRYPTION: &str = r"ROOT\CIMV2\Security\MicrosoftVolumeEncryption";
 const UAC_POLICIES: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
@@ -179,11 +182,11 @@ fn device_guard(wmi: &Wmi) -> ProbeResult<(VbsStatus, bool)> {
     Ok((vbs, running.contains(&2)))
 }
 
-fn encryption(wmi: &Wmi, drive: &str) -> ProbeResult<DriveEncryption> {
+pub(crate) fn encryption(wmi: &Wmi, drive: &str) -> ProbeResult<DriveEncryption> {
     if !is_elevated() {
         return Err(UnknownReason::NeedsElevation);
     }
-    let query = format!("SELECT ProtectionStatus, ConversionStatus FROM Win32_EncryptableVolume WHERE DriveLetter = '{drive}'");
+    let query = format!("SELECT ProtectionStatus, ConversionStatus, EncryptionMethod FROM Win32_EncryptableVolume WHERE DriveLetter = '{drive}'");
     let row = wmi
         .query(VOLUME_ENCRYPTION, &query)?
         .into_iter()
@@ -203,9 +206,12 @@ fn encryption(wmi: &Wmi, drive: &str) -> ProbeResult<DriveEncryption> {
         4 | 5 => Conversion::Paused,
         other => return Err(failed(&format!("unknown conversion status {other}"))),
     };
+    // EncryptionMethod 5 is HARDWARE_ENCRYPTION; 0 means not encrypted.
+    let hardware = required(row.u32("EncryptionMethod"), "EncryptionMethod").map(|m| m == 5);
     Ok(DriveEncryption {
         protection,
         conversion,
+        hardware: probe("security.system_drive_encryption.hardware", hardware),
     })
 }
 

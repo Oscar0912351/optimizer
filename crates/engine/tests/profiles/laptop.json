@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "scanned_at": "2026-12-05T12:00:00Z",
   "duration_ms": 450,
   "os": {
@@ -57,6 +57,9 @@
         },
         "driver_date": {
           "known": "2026-07-15"
+        },
+        "hags_supported": {
+          "known": true
         }
       }
     ]
@@ -162,6 +165,11 @@
         },
         "link_speed_bps": {
           "known": 1200000000
+        },
+        "keywords": {
+          "known": [
+            "*PacketCoalescing"
+          ]
         }
       }
     ]
@@ -178,6 +186,9 @@
         "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
         "name": {
           "known": "Balanced"
+        },
+        "personality": {
+          "known": "balanced"
         }
       }
     },
@@ -187,6 +198,9 @@
           "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
           "name": {
             "known": "Balanced"
+          },
+          "personality": {
+            "known": "balanced"
           }
         }
       ]
@@ -240,7 +254,10 @@
     "system_drive_encryption": {
       "known": {
         "protection": "on",
-        "conversion": "fully_encrypted"
+        "conversion": "fully_encrypted",
+        "hardware": {
+          "known": false
+        }
       }
     },
     "secure_boot": {
@@ -266,6 +283,27 @@
     "elevated": true,
     "process_is_interactive_user": {
       "known": true
+    }
+  },
+  "apps": {
+    "edge_installed": {
+      "known": true
+    },
+    "packages": {
+      "known": [
+        "Clipchamp.Clipchamp_yxz26nhyzhsrt",
+        "MSTeams_8wekyb3d8bbwe",
+        "Microsoft.BingNews_8wekyb3d8bbwe",
+        "Microsoft.BingWeather_8wekyb3d8bbwe",
+        "Microsoft.Copilot_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe",
+        "Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe",
+        "Microsoft.OutlookForWindows_8wekyb3d8bbwe",
+        "Microsoft.Todos_8wekyb3d8bbwe",
+        "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe",
+        "MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe"
+      ]
     }
   }
 }

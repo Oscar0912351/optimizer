@@ -1,0 +1,58 @@
+# Comfort and clean-up, only in All in and never counted as an improvement
+# (B21, 03 §5). The sources document the setting, not a performance effect.
+
+[[tweak]]
+id = "comfort.uac.no-prompt"
+tier = "allin"
+group = "comfort"
+costs = ["security"]
+evidence = "A"
+effect = "documented"
+applies_when = "security.uac.enabled"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+name = "ConsentPromptBehaviorAdmin"
+# 0 is "Elevate without prompting".
+value = { dword = 0 }
+
+[[tweak]]
+id = "comfort.mouse-acceleration.off"
+tier = "allin"
+group = "comfort"
+costs = []
+evidence = "A"
+effect = "documented"
+reboot = "sign_out"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "user"
+key = 'Control Panel\Mouse'
+name = "MouseSpeed"
+value = { string = "0" }
+
+[[tweak.op]]
+type = "registry_value"
+hive = "user"
+key = 'Control Panel\Mouse'
+name = "MouseThreshold1"
+value = { string = "0" }
+
+[[tweak.op]]
+type = "registry_value"
+hive = "user"
+key = 'Control Panel\Mouse'
+name = "MouseThreshold2"
+value = { string = "0" }

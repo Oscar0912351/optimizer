@@ -1,0 +1,157 @@
+# Background (03 §4.3) and Defender's scan priority (03 §4.6).
+
+[[tweak]]
+id = "background.edge.startup-boost.off"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "measured"
+applies_when = "apps.edge_installed"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/startupboostenabled"]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Edge'
+name = "StartupBoostEnabled"
+value = { dword = 0 }
+
+[[tweak]]
+id = "background.edge.background-mode.off"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "measured"
+applies_when = "apps.edge_installed"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/backgroundmodeenabled"]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Edge'
+name = "BackgroundModeEnabled"
+value = { dword = 0 }
+
+[[tweak]]
+id = "background.delivery-optimization.no-peering"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "B"
+effect = "measured"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference",
+    "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-faq",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization'
+name = "DODownloadMode"
+value = { dword = 0 }
+
+[[tweak]]
+id = "background.widgets.off"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "B"
+effect = "measured"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests"]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Dsh'
+name = "AllowNewsAndInterests"
+value = { dword = 0 }
+
+[[tweak]]
+id = "background.startup-apps"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "A"
+effect = "measured"
+reboot = "sign_out"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/windows/compatibility/startup-apps",
+    "https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows",
+]
+
+[[tweak.op]]
+type = "startup_entry"
+enabled = false
+
+[[tweak]]
+id = "background.store-apps.off"
+tier = "allin"
+group = "performance"
+costs = ["feature"]
+evidence = "A"
+effect = "measured"
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows",
+    "https://learn.microsoft.com/en-us/windows/application-management/enterprise-background-activity-controls",
+]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Windows\AppPrivacy'
+name = "LetAppsRunInBackground"
+value = { dword = 2 }
+
+[[tweak]]
+id = "background.diagnostic-data.required"
+tier = "allin"
+group = "performance"
+costs = []
+evidence = "B"
+effect = "measured"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/en-us/windows/privacy/configure-windows-diagnostic-data-in-your-organization"]
+
+[[tweak.op]]
+type = "registry_value"
+hive = "machine"
+key = 'SOFTWARE\Policies\Microsoft\Windows\DataCollection'
+name = "AllowTelemetry"
+value = { dword = 1 }
+# 0 (Security) is stricter; Home and Pro treat it as 1 (kilde 26).
+accept = [{ dword = 0 }]
+
+[[tweak]]
+id = "background.defender-scan.low-priority"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+applies_when = 'security.defender_mode == "Normal"'
+reboot = "none"
+lifecycle = "candidate"
+sources = [
+    "https://learn.microsoft.com/en-us/defender-endpoint/configure-advanced-scan-types-microsoft-defender-antivirus",
+    "https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-mdav-scan-issues",
+]
+
+[[tweak.op]]
+type = "defender_preference"
+name = "EnableLowCpuPriority"
+value = true

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// A value the scan read, or the reason it could not be read. Never a guess
 /// and never a default.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Probe<T> {
     Known(T),
@@ -25,6 +25,10 @@ pub enum UnknownReason {
     /// a boot whose event is written only once the machine has settled.
     #[error("not recorded by Windows")]
     NotRecorded,
+    /// The value belongs to the signed-in user, and the process runs as
+    /// another account (UAC approved with another administrator, 01 §5).
+    #[error("the process runs as another user")]
+    OtherUser,
     /// The user skipped the measurement (06 §4.1).
     #[error("skipped")]
     Skipped,

@@ -1,0 +1,208 @@
+# Pre-installed apps, only in All in (03 §4.7). The package families are the
+# ones in Windows' own policy definition for removing default Store packages
+# (AppxPackageManager.admx). Each app is in the comfort group until it is shown
+# to run something in the background (03 §5).
+
+[[tweak]]
+id = "apps.remove.clipchamp"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Clipchamp.Clipchamp_yxz26nhyzhsrt"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Clipchamp.Clipchamp_yxz26nhyzhsrt"
+installed = false
+
+[[tweak]]
+id = "apps.remove.copilot"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.Copilot_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.Copilot_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.feedback-hub"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.m365-copilot"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.MicrosoftOfficeHub_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.news"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.BingNews_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.BingNews_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.outlook"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.OutlookForWindows_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.OutlookForWindows_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.quick-assist"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.solitaire"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.MicrosoftSolitaireCollection_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.sticky-notes"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.teams"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "MSTeams_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "MSTeams_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.todo"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.Todos_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.Todos_8wekyb3d8bbwe"
+installed = false
+
+[[tweak]]
+id = "apps.remove.weather"
+tier = "allin"
+group = "comfort"
+costs = ["feature", "irreversible"]
+evidence = "B"
+effect = "measured"
+applies_when = 'apps.packages has "Microsoft.BingWeather_8wekyb3d8bbwe"'
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://techcommunity.microsoft.com/blog/windows-itpro-blog/policy-based-removal-of-pre-installed-microsoft-store-apps/4463835"]
+
+[[tweak.op]]
+type = "app_package"
+family = "Microsoft.BingWeather_8wekyb3d8bbwe"
+installed = false

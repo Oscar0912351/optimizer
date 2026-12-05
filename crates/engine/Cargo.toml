@@ -12,12 +12,15 @@ publish = false
 [dependencies]
 log = "0.4.35"
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing", "serde"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
 
 [dependencies.windows]
 version = "0.62"
 features = [
+    "Wdk_Graphics_Direct3D",
     "Wdk_System_SystemServices",
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Display",
@@ -32,8 +35,13 @@ features = [
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
+    "Win32_System_Environment",
     "Win32_System_IO",
     "Win32_System_Ioctl",
     "Win32_System_EventLog",
@@ -45,15 +53,16 @@ features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_Services",
     "Win32_System_SystemInformation",
+    "Win32_System_TaskScheduler",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_WindowsProgramming",
     "Win32_System_Wmi",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
 ]
 
 [dev-dependencies]
-serde_json = "1.0.154"
 time = { version = "0.3.55", features = ["macros"] }
 
 [lints]
