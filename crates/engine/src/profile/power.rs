@@ -105,7 +105,7 @@ fn capabilities() -> ProbeResult<Capabilities> {
     })
 }
 
-fn source() -> ProbeResult<PowerSource> {
+pub(crate) fn source() -> ProbeResult<PowerSource> {
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: plain output structure.
     unsafe { GetSystemPowerStatus(&mut status)? };

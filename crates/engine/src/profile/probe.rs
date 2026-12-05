@@ -21,6 +21,13 @@ pub enum UnknownReason {
     /// The machine, its firmware or its Windows edition does not provide the value.
     #[error("not supported on this machine")]
     NotSupported,
+    /// Windows has not recorded the value (yet), e.g. an empty event log or
+    /// a boot whose event is written only once the machine has settled.
+    #[error("not recorded by Windows")]
+    NotRecorded,
+    /// The user skipped the measurement (06 §4.1).
+    #[error("skipped")]
+    Skipped,
     /// The source failed. The text is for logs and support, not for decisions.
     #[error("{0}")]
     Failed(String),
@@ -43,12 +50,19 @@ pub(crate) type ProbeResult<T> = Result<T, UnknownReason>;
 
 /// Turns a probe result into a profile field and logs why it is unknown.
 pub(crate) fn probe<T>(field: &str, result: ProbeResult<T>) -> Probe<T> {
+    probe_in("scan", field, result)
+}
+
+/// As `probe`, for another part of the engine (`area` prefixes the log line).
+pub(crate) fn probe_in<T>(area: &str, field: &str, result: ProbeResult<T>) -> Probe<T> {
     match result {
         Ok(value) => Probe::Known(value),
         Err(reason) => {
             match &reason {
-                UnknownReason::Failed(message) => log::warn!("scan: {field} is unknown: {message}"),
-                other => log::info!("scan: {field} is unknown: {other}"),
+                UnknownReason::Failed(message) => {
+                    log::warn!("{area}: {field} is unknown: {message}");
+                }
+                other => log::info!("{area}: {field} is unknown: {other}"),
             }
             Probe::Unknown(reason)
         }

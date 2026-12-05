@@ -36,20 +36,25 @@ features = [
     "Win32_System_Com",
     "Win32_System_IO",
     "Win32_System_Ioctl",
+    "Win32_System_EventLog",
     "Win32_System_Ole",
+    "Win32_System_Performance",
     "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_Rpc",
     "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_WindowsProgramming",
     "Win32_System_Wmi",
+    "Win32_UI_Input_KeyboardAndMouse",
 ]
 
 [dev-dependencies]
 serde_json = "1.0.154"
+time = { version = "0.3.55", features = ["macros"] }
 
 [lints]
 workspace = true

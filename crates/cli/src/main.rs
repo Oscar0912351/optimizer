@@ -4,9 +4,13 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use std::path::{Path, PathBuf};
+
+use clap::{Parser, Subcommand, ValueEnum};
 use log::{Level, Log, Metadata, Record};
+use ossi_engine::measure::{self, Cancel, Comparison, Measurement, Phase};
 use ossi_engine::profile;
+use time::OffsetDateTime;
 
 #[derive(Parser)]
 #[command(
@@ -31,6 +35,117 @@ enum Command {
         #[arg(long)]
         compact: bool,
     },
+    /// Measure this PC passively for 30 seconds (read-only) and print the measurement.
+    Measure {
+        #[arg(long, value_enum, default_value_t = PhaseArg::Before)]
+        phase: PhaseArg,
+        /// Take the boot time of the first boot that started at or after
+        /// this RFC 3339 time instead of the newest boot.
+        #[arg(long, value_parser = parse_time)]
+        boot_since: Option<OffsetDateTime>,
+        /// Compare with an earlier measurement (a file written by `measure`)
+        /// and print both the measurement and the comparison.
+        #[arg(long)]
+        against: Option<PathBuf>,
+        /// One line instead of indented JSON.
+        #[arg(long)]
+        compact: bool,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PhaseArg {
+    Before,
+    After,
+}
+
+fn parse_time(text: &str) -> Result<OffsetDateTime, String> {
+    OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339)
+        .map_err(|error| format!("not an RFC 3339 time: {error}"))
+}
+
+/// A file from `measure`, with or without a comparison.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum MeasureFile {
+    Compared { measurement: Measurement },
+    Plain(Measurement),
+}
+
+#[derive(serde::Serialize)]
+struct Compared<'a> {
+    measurement: &'a Measurement,
+    comparisons: Vec<Comparison>,
+}
+
+fn read_measurement(path: &Path) -> Result<Measurement, String> {
+    let bytes = std::fs::read(path)
+        .map_err(|error| format!("{} could not be read: {error}", path.display()))?;
+    // Windows PowerShell's `>` writes UTF-16 LE with a BOM; UTF-8 may have one.
+    let text = match bytes.strip_prefix(&[0xFF, 0xFE]) {
+        Some(utf16) => String::from_utf16_lossy(
+            &utf16
+                .chunks(2)
+                .map(|pair| u16::from_le_bytes([pair[0], *pair.get(1).unwrap_or(&0)]))
+                .collect::<Vec<_>>(),
+        ),
+        None => String::from_utf8_lossy(&bytes).into_owned(),
+    };
+    let file: MeasureFile = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| format!("{} is not a measurement: {error}", path.display()))?;
+    Ok(match file {
+        MeasureFile::Compared { measurement } | MeasureFile::Plain(measurement) => measurement,
+    })
+}
+
+fn run_measure(
+    phase: PhaseArg,
+    boot_since: Option<OffsetDateTime>,
+    against: Option<&Path>,
+    compact: bool,
+) -> ExitCode {
+    let before = match against.map(read_measurement).transpose() {
+        Ok(before) => before,
+        Err(message) => {
+            eprintln!("[error] {message}");
+            return ExitCode::from(2);
+        }
+    };
+    let phase = match phase {
+        PhaseArg::Before => Phase::Before,
+        PhaseArg::After => Phase::After,
+    };
+    let result = measure::measure(phase, boot_since, &Cancel::new(), |progress| {
+        eprintln!(
+            "measure: {:?}, {} s left",
+            progress.step, progress.remaining_s
+        );
+    });
+    match result {
+        Ok(measurement) => {
+            eprintln!(
+                "measure: {:?}, {} of {} samples discarded",
+                measurement.status,
+                measurement.conditions.samples_discarded,
+                measurement.conditions.samples_total
+            );
+            match before {
+                Some(before) => print_json(
+                    &Compared {
+                        comparisons: measure::compare(&before, &measurement),
+                        measurement: &measurement,
+                    },
+                    compact,
+                ),
+                None => print_json(&measurement, compact),
+            }
+        }
+        Err(error) => {
+            eprintln!("[error] {error}");
+            print_json(&error, compact);
+            ExitCode::from(2)
+        }
+    }
 }
 
 struct StderrLog {
@@ -108,5 +223,11 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Measure {
+            phase,
+            boot_since,
+            against,
+            compact,
+        } => run_measure(phase, boot_since, against.as_deref(), compact),
     }
 }

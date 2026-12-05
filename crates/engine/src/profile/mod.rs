@@ -26,8 +26,9 @@ pub use gpu::{GpuInfo, GpuKind, GpuVendor};
 pub use memory::{FormFactor, MemoryInfo, MemoryKind, MemoryModule};
 pub use network::{NetAdapter, NetKind};
 pub use os::{Arch, Edition, OsInfo, ProductType};
+pub(crate) use power::source as power_source;
 pub use power::{Chassis, PlatformRole, PowerInfo, PowerScheme, PowerSource};
-pub(crate) use probe::{failed, probe, ProbeResult};
+pub(crate) use probe::{failed, probe, probe_in, ProbeResult};
 pub use probe::{Probe, UnknownReason};
 pub use security::{
     AntivirusProduct, Conversion, DriveEncryption, Protection, SecureBoot, SecurityInfo, UacInfo,

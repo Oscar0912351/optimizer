@@ -1,7 +1,10 @@
 //! Thin, safe wrappers over the Windows APIs the scan reads.
 
 pub(crate) mod devices;
+pub(crate) mod eventlog;
+pub(crate) mod pdh;
 pub(crate) mod registry;
+pub(crate) mod services;
 pub(crate) mod smbios;
 pub(crate) mod token;
 pub(crate) mod wmi;
