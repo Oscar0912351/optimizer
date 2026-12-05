@@ -1,0 +1,284 @@
+//! A run (05 §12): what one `apply` did, with the snapshot of every value it
+//! changed. Runs are the only record of ownership (05 §5.2) and are never
+//! deleted automatically (01 §4).
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+
+use crate::catalog::ops::Hive;
+use crate::catalog::{OpValue, Target};
+use crate::measure::Measurement;
+use crate::planner::PlanKind;
+use crate::profile::UnknownReason;
+
+/// Raised when the stored form of a run changes.
+pub const RUN_SCHEMA: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Run {
+    /// Sortable by time: the start in nanoseconds since 1970, as 16 hex digits.
+    pub id: String,
+    pub schema: u32,
+    pub plan: PlanKind,
+    pub scan_id: String,
+    pub catalog_version: u32,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub finished_at: Option<OffsetDateTime>,
+    pub state: RunState,
+    /// `None` until the run has tried to create one (05 §4).
+    pub restore_point: Option<RestorePoint>,
+    /// In the order they are applied (05 §6).
+    pub items: Vec<RunItem>,
+    #[serde(default)]
+    pub measurements: Measurements,
+    /// Undo is written into the run it undoes (05 §12).
+    #[serde(default)]
+    pub undo: Vec<UndoRecord>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    Applying,
+    PendingReboot,
+    Completed,
+    /// The app stopped in the middle; cleaned up at the next start (05 §7.4).
+    Interrupted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestorePoint {
+    pub outcome: RestoreOutcome,
+    pub sequence: Option<i64>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub created_at: Option<OffsetDateTime>,
+    /// Windows' error code for `Disabled` and `Failed`.
+    pub code: Option<u32>,
+    /// How long Windows took to answer; it counts towards the one minute
+    /// (05 §4).
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RestoreOutcome {
+    Created,
+    /// Windows returned a point from the last 24 hours instead (05 §4).
+    Reused,
+    /// System Protection is off.
+    Disabled,
+    Failed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Measurements {
+    pub before: Option<Measurement>,
+    pub after: Option<Measurement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunItem {
+    pub tweak: String,
+    /// 1 reversible, 2 long-running, 3 irreversible (05 §6).
+    pub phase: u8,
+    pub status: ItemStatus,
+    pub snapshot: Option<Snapshot>,
+    pub error: Option<OpError>,
+}
+
+/// 05 §7.2. `Pending` and `Writing` only exist while the run is going:
+/// `Writing` with a snapshot is what cleanup after an interruption looks for
+/// (05 §7.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemStatus {
+    Pending,
+    Writing,
+    Applied,
+    PendingReboot,
+    PendingSignOut,
+    InProgress,
+    Failed,
+    FailedNotRestored,
+    Skipped(SkipCause),
+    Cancelled,
+    Reverted,
+}
+
+impl ItemStatus {
+    /// Statuses where the app has written and owns what it wrote (05 §5.2).
+    pub fn owns(&self) -> bool {
+        matches!(
+            self,
+            ItemStatus::Applied
+                | ItemStatus::PendingReboot
+                | ItemStatus::PendingSignOut
+                | ItemStatus::InProgress
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipCause {
+    AlreadySet,
+    Unknown(UnknownReason),
+    /// A tweak it requires failed or was skipped (05 §7.3).
+    RequiresFailed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    #[serde(with = "time::serde::rfc3339")]
+    pub taken_at: OffsetDateTime,
+    pub ops: Vec<OpSnapshot>,
+}
+
+/// One expanded operation before it was written (05 §5.1). The place to
+/// restore always comes from the catalogue; `target` only narrows it to the
+/// instance (05 §11) and is checked against the catalogue before use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpSnapshot {
+    /// Index into the tweak's operations in the catalogue.
+    pub op: usize,
+    /// The operation's type when the snapshot was taken (05 §5.3).
+    pub kind: String,
+    pub target: Target,
+    /// The raw value, as restore writes it back.
+    pub before: OpValue,
+    pub written: OpValue,
+    /// What the write creates, removed again by restore.
+    pub created: Vec<Created>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Created {
+    RegistryKey { hive: Hive, key: String },
+    PowerScheme { guid: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpError {
+    pub op: usize,
+    pub phase: OpPhase,
+    /// Windows' error code, 0 when there is none.
+    pub code: u32,
+    pub reason: FailReason,
+    /// For logs and support.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpPhase {
+    Write,
+    Verify,
+    Restore,
+}
+
+/// The readable reasons in 05 §7.3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailReason {
+    AccessDenied,
+    NotFound,
+    WrittenBack,
+    Timeout,
+    Interrupted,
+    /// The value could not be read before or after writing.
+    Unreadable,
+    /// The tweak's operations are not the ones in the snapshot (05 §5.3).
+    CatalogChanged,
+    NotRestorable,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UndoRecord {
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    pub tweak: String,
+    pub status: UndoStatus,
+    /// The snapshot operations the app no longer owns after this record.
+    pub released: Vec<usize>,
+    pub error: Option<OpError>,
+}
+
+/// 05 §10.2, plus `ChangedByOthers` for ownership closed by a later run
+/// (05 §5.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UndoStatus {
+    Restored,
+    RestoredPendingReboot,
+    Drifted,
+    NotRestorable,
+    Failed,
+    ChangedByOthers,
+}
+
+/// One line in the history (01 §6).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunSummary {
+    pub id: String,
+    pub plan: PlanKind,
+    #[serde(with = "time::serde::rfc3339")]
+    pub started_at: OffsetDateTime,
+    pub state: RunState,
+    pub applied: u32,
+    pub pending: u32,
+    pub failed: u32,
+    pub skipped: u32,
+    pub undone: u32,
+    pub restore_point: Option<RestoreOutcome>,
+}
+
+impl Run {
+    pub fn summary(&self) -> RunSummary {
+        let count =
+            |f: fn(&ItemStatus) -> bool| self.items.iter().filter(|i| f(&i.status)).count() as u32;
+        RunSummary {
+            id: self.id.clone(),
+            plan: self.plan,
+            started_at: self.started_at,
+            state: self.state,
+            applied: count(|s| *s == ItemStatus::Applied),
+            pending: count(|s| {
+                matches!(
+                    s,
+                    ItemStatus::PendingReboot | ItemStatus::PendingSignOut | ItemStatus::InProgress
+                )
+            }),
+            failed: count(|s| matches!(s, ItemStatus::Failed | ItemStatus::FailedNotRestored)),
+            skipped: count(|s| matches!(s, ItemStatus::Skipped(_) | ItemStatus::Cancelled)),
+            undone: self
+                .undo
+                .iter()
+                .filter(|u| {
+                    matches!(
+                        u.status,
+                        UndoStatus::Restored | UndoStatus::RestoredPendingReboot
+                    )
+                })
+                .count() as u32,
+            restore_point: self.restore_point.as_ref().map(|p| p.outcome),
+        }
+    }
+}
+
+/// A run id is 16 lower-case hex digits; anything else is never used as a
+/// file name.
+pub fn valid_run_id(id: &str) -> bool {
+    id.len() == 16
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub(crate) fn new_run_id(now: OffsetDateTime) -> String {
+    format!("{:016x}", now.unix_timestamp_nanos().max(0) as u64)
+}

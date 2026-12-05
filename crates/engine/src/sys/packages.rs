@@ -64,3 +64,21 @@ pub(crate) fn installed(family: &str) -> ProbeResult<Option<String>> {
         }
     }
 }
+
+/// Removes a package for the user the process runs as (05 §9 `AppPackage`).
+pub(crate) fn remove(full_name: &str) -> windows::core::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Management::Deployment::PackageManager;
+    let manager = PackageManager::new()?;
+    let result = manager
+        .RemovePackageAsync(&HSTRING::from(full_name))?
+        .join()?;
+    let code = result.ExtendedErrorCode()?;
+    if code.is_err() {
+        return Err(windows::core::Error::new(
+            code,
+            result.ErrorText()?.to_string(),
+        ));
+    }
+    Ok(())
+}

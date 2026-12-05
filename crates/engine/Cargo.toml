@@ -20,6 +20,8 @@ toml = { version = "1.2.3", default-features = false, features = ["std", "serde"
 [dependencies.windows]
 version = "0.62"
 features = [
+    "Foundation",
+    "Management_Deployment",
     "Wdk_Graphics_Direct3D",
     "Wdk_System_SystemServices",
     "Win32_Devices_DeviceAndDriverInstallation",
@@ -48,7 +50,9 @@ features = [
     "Win32_System_Ole",
     "Win32_System_Performance",
     "Win32_System_Power",
+    "Win32_System_LibraryLoader",
     "Win32_System_Registry",
+    "Win32_System_Restore",
     "Win32_System_Rpc",
     "Win32_System_RemoteDesktop",
     "Win32_System_Services",

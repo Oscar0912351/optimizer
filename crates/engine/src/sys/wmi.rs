@@ -26,12 +26,12 @@ const NEXT_TIMEOUT_MS: i32 = 10_000;
 
 /// COM for the current thread for as long as the scope lives. A thread that
 /// already runs COM in another apartment keeps it.
-pub(crate) struct ComScope {
+pub struct ComScope {
     uninitialize: bool,
 }
 
 impl ComScope {
-    pub(crate) fn enter() -> Self {
+    pub fn enter() -> Self {
         // SAFETY: balanced by CoUninitialize in Drop when this call succeeded.
         let result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         Self {
@@ -214,6 +214,80 @@ impl Row {
                 items.push(item);
             }
             Ok(Some(items))
+        }
+    }
+}
+
+impl Row {
+    /// The object path of the row, for calling a method on it.
+    pub(crate) fn path(&self) -> ProbeResult<Option<String>> {
+        self.string("__PATH")
+    }
+}
+
+impl Wmi {
+    /// Calls a method on a class (a static method) or on an object path,
+    /// with in-parameters. Returns `ReturnValue` when the method has one.
+    pub(crate) fn call(
+        &self,
+        namespace: &str,
+        class: &str,
+        path: &str,
+        method: &str,
+        args: &[(&str, VARIANT)],
+    ) -> windows::core::Result<Option<u32>> {
+        let services = self.connect(namespace).map_err(|reason| {
+            windows::core::Error::new(windows::core::HRESULT(-1), reason.to_string())
+        })?;
+        let method_name = super::wide(method);
+        // SAFETY: COM calls on live interfaces; names are null-terminated and
+        // the variants live for the calls.
+        unsafe {
+            let mut definition = None;
+            services.GetObject(
+                &BSTR::from(class),
+                Default::default(),
+                None,
+                Some(&mut definition),
+                None,
+            )?;
+            let definition: IWbemClassObject = definition
+                .ok_or_else(|| windows::core::Error::new(windows::core::HRESULT(-1), "no class"))?;
+            let mut signature = None;
+            let mut out_signature = None;
+            definition.GetMethod(
+                windows::core::PCWSTR(method_name.as_ptr()),
+                0,
+                &mut signature,
+                &mut out_signature,
+            )?;
+            let input = match signature {
+                Some(signature) => {
+                    let input = signature.SpawnInstance(0)?;
+                    for (name, value) in args {
+                        let name = super::wide(name);
+                        input.Put(windows::core::PCWSTR(name.as_ptr()), 0, value, 0)?;
+                    }
+                    Some(input)
+                }
+                None => None,
+            };
+            let mut output = None;
+            services.ExecMethod(
+                &BSTR::from(path),
+                &BSTR::from(method),
+                Default::default(),
+                None,
+                input.as_ref(),
+                Some(&mut output),
+                None,
+            )?;
+            match output {
+                Some(output) => Row(output).u32("ReturnValue").map_err(|reason| {
+                    windows::core::Error::new(windows::core::HRESULT(-1), reason.to_string())
+                }),
+                None => Ok(None),
+            }
         }
     }
 }

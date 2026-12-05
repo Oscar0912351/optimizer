@@ -8,10 +8,14 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use log::{Level, Log, Metadata, Record};
+use ossi_engine::apply;
 use ossi_engine::catalog::Catalog;
 use ossi_engine::measure::{self, Cancel, Comparison, Measurement, Phase};
-use ossi_engine::planner::{self, Preferences};
+use ossi_engine::ops::{SystemOps, SystemReader, WindowsRestorePoints};
+use ossi_engine::planner::{self, PlanKind, Preferences};
 use ossi_engine::scan::{self, ScanResult};
+use ossi_engine::store::Store;
+use ossi_engine::ComScope;
 use time::OffsetDateTime;
 
 #[derive(Parser)]
@@ -53,6 +57,54 @@ enum Command {
         #[arg(long)]
         compact: bool,
     },
+    /// Apply a plan (05). Writes to Windows: needs elevation and `--yes`.
+    /// `--dry-run` goes through every step without writing.
+    Apply {
+        #[arg(long, value_enum, default_value_t = PlanArg::Optimized)]
+        plan: PlanArg,
+        /// Deselect a tweak, or one startup app as `<tweak>/<entry>`.
+        #[arg(long)]
+        exclude: Vec<String>,
+        /// Read again and show what would be written; writes nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Dry run from a file written by `scan` instead of scanning now.
+        #[arg(long, requires = "dry_run")]
+        scan: Option<PathBuf>,
+        /// Confirm the write. Without it only `--dry-run` runs.
+        #[arg(long)]
+        yes: bool,
+        #[arg(long)]
+        compact: bool,
+    },
+    /// Undo a run, some of its tweaks, or everything the app owns (05 §10).
+    /// Writes to Windows: needs elevation and `--yes`.
+    Undo {
+        /// The run to undo (see `history`).
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        run: Option<String>,
+        /// Only these tweaks of the run. Undoing one tweak also deselects it.
+        #[arg(long)]
+        only: Vec<String>,
+        /// "Restore original anyway" for one tweak changed by something else.
+        #[arg(long, requires = "only")]
+        force: bool,
+        /// Everything the app owns, newest run first.
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        yes: bool,
+        #[arg(long)]
+        compact: bool,
+    },
+    /// List the runs, newest first (read-only).
+    History {
+        /// Print one whole run instead.
+        #[arg(long)]
+        run: Option<String>,
+        #[arg(long)]
+        compact: bool,
+    },
     /// Measure this PC passively for 30 seconds (read-only) and print the measurement.
     Measure {
         #[arg(long, value_enum, default_value_t = PhaseArg::Before)]
@@ -69,6 +121,12 @@ enum Command {
         #[arg(long)]
         compact: bool,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PlanArg {
+    Optimized,
+    AllIn,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -251,6 +309,157 @@ fn run_plan(
     print_json(&plans, compact)
 }
 
+fn fail(message: impl std::fmt::Display, error: &impl serde::Serialize, compact: bool) -> ExitCode {
+    eprintln!("[error] {message}");
+    print_json(error, compact);
+    ExitCode::from(2)
+}
+
+fn run_apply(
+    plan: PlanArg,
+    exclude: Vec<String>,
+    dry_run: bool,
+    scan_file: Option<&Path>,
+    yes: bool,
+    compact: bool,
+) -> ExitCode {
+    if !dry_run && !yes {
+        eprintln!("[error] apply writes to Windows; add --yes to confirm, or use --dry-run");
+        return ExitCode::from(2);
+    }
+    let kind = match plan {
+        PlanArg::Optimized => PlanKind::Optimized,
+        PlanArg::AllIn => PlanKind::AllIn,
+    };
+    let catalog = match embedded_catalog() {
+        Ok(catalog) => catalog,
+        Err(code) => return code,
+    };
+    let _com = ComScope::enter();
+    let result = match scan_file {
+        Some(path) => match read_json::<ScanResult>(path, "a scan") {
+            Ok(result) => result,
+            Err(message) => {
+                eprintln!("[error] {message}");
+                return ExitCode::from(2);
+            }
+        },
+        None => match run_scan(&catalog, compact) {
+            Ok(result) => result,
+            Err(code) => return code,
+        },
+    };
+    for warning in apply::warnings(&result.profile) {
+        eprintln!("[warn] {warning:?}");
+    }
+    if dry_run {
+        let store = match Store::existing() {
+            Ok(store) => store,
+            Err(error) => return fail(&error, &error, compact),
+        };
+        let mut reader = SystemReader::new(&result.profile);
+        return match apply::dry_run(
+            store.as_ref(),
+            &catalog,
+            &mut reader,
+            &result,
+            kind,
+            &exclude,
+        ) {
+            Ok(dry) => print_json(&dry, compact),
+            Err(error) => fail(&error, &error, compact),
+        };
+    }
+    let store = match Store::system() {
+        Ok(store) => store,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    let mut sys = SystemOps::new(&result.profile);
+    let outcome = apply::apply(
+        &store,
+        &catalog,
+        &mut sys,
+        &mut WindowsRestorePoints,
+        &result,
+        kind,
+        &exclude,
+        &Cancel::new(),
+        |progress| {
+            eprintln!(
+                "apply: {}/{} {} {:?}",
+                progress.index, progress.total, progress.tweak, progress.status
+            );
+        },
+    );
+    match outcome {
+        Ok(run) => {
+            eprintln!("apply: run {} is {:?}", run.id, run.state);
+            print_json(&run, compact)
+        }
+        Err(error) => fail(&error, &error, compact),
+    }
+}
+
+fn run_undo(
+    run: Option<&str>,
+    only: Vec<String>,
+    force: bool,
+    yes: bool,
+    compact: bool,
+) -> ExitCode {
+    if !yes {
+        eprintln!("[error] undo writes to Windows; add --yes to confirm");
+        return ExitCode::from(2);
+    }
+    let catalog = match embedded_catalog() {
+        Ok(catalog) => catalog,
+        Err(code) => return code,
+    };
+    let _com = ComScope::enter();
+    let result = match run_scan(&catalog, compact) {
+        Ok(result) => result,
+        Err(code) => return code,
+    };
+    let store = match Store::system() {
+        Ok(store) => store,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    let mut sys = SystemOps::new(&result.profile);
+    let report = match run {
+        Some(id) => {
+            let only = (!only.is_empty()).then_some(only.as_slice());
+            apply::undo(&store, &catalog, &mut sys, id, only, force)
+        }
+        None => apply::undo_all(&store, &catalog, &mut sys),
+    };
+    match report {
+        Ok(report) => print_json(&report, compact),
+        Err(error) => fail(&error, &error, compact),
+    }
+}
+
+fn run_history(run: Option<&str>, compact: bool) -> ExitCode {
+    let store = match Store::existing() {
+        Ok(Some(store)) => store,
+        Ok(None) => return print_json(&Vec::<ossi_engine::run::RunSummary>::new(), compact),
+        Err(error) => return fail(&error, &error, compact),
+    };
+    match run {
+        Some(id) => match store.run(id) {
+            Ok(Some(run)) => print_json(&run, compact),
+            Ok(None) => {
+                eprintln!("[error] there is no run {id}");
+                ExitCode::from(2)
+            }
+            Err(error) => fail(&error, &error, compact),
+        },
+        None => match apply::history(&store) {
+            Ok(runs) => print_json(&runs, compact),
+            Err(error) => fail(&error, &error, compact),
+        },
+    }
+}
+
 struct StderrLog {
     level: Level,
 }
@@ -323,6 +532,23 @@ fn main() -> ExitCode {
             exclude,
             compact,
         } => run_plan(scan.as_deref(), preferences.as_deref(), exclude, compact),
+        Command::Apply {
+            plan,
+            exclude,
+            dry_run,
+            scan,
+            yes,
+            compact,
+        } => run_apply(plan, exclude, dry_run, scan.as_deref(), yes, compact),
+        Command::Undo {
+            run,
+            only,
+            force,
+            all: _,
+            yes,
+            compact,
+        } => run_undo(run.as_deref(), only, force, yes, compact),
+        Command::History { run, compact } => run_history(run.as_deref(), compact),
         Command::Measure {
             phase,
             boot_since,

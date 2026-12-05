@@ -1,18 +1,23 @@
-//! Read-only registry access. Keys are never opened for writing.
+//! Registry access. Reads open keys read-only; the write functions at the
+//! end are only called by `ops::write` for places from the catalogue.
 
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, WIN32_ERROR,
 };
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, HKEY,
-    KEY_QUERY_VALUE, KEY_READ, KEY_WOW64_64KEY, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ,
-    REG_QWORD, REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY,
-    RRF_RT_REG_DWORD, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    RegCloseKey, RegCreateKeyExW, RegDeleteKeyExW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW,
+    RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, RegSetValueExW, HKEY, KEY_QUERY_VALUE, KEY_READ,
+    KEY_SET_VALUE, KEY_WOW64_64KEY, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ,
+    REG_OPTION_NON_VOLATILE, REG_QWORD, REG_ROUTINE_FLAGS, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE,
+    RRF_NOEXPAND, RRF_RT_ANY, RRF_RT_REG_DWORD, RRF_RT_REG_MULTI_SZ, RRF_RT_REG_SZ,
+    RRF_SUBKEY_WOW6464KEY,
 };
 
 use super::{wide, win32};
 use crate::profile::ProbeResult;
+
+pub(crate) type WinResult<T> = windows::core::Result<T>;
 
 fn get(
     root: HKEY,
@@ -330,4 +335,155 @@ pub(crate) fn values(root: HKEY, path: &str) -> ProbeResult<Option<Vec<(String, 
         }
     }
     Ok(Some(found))
+}
+
+// Writing (05 §9). Only `ops::write` calls these, and only for places that
+// come from the catalogue.
+
+fn set_key(root: HKEY, path: &str, access: REG_SAM_FLAGS, create: bool) -> WinResult<Option<Key>> {
+    let wide_path = wide(path);
+    let mut key = HKEY::default();
+    // SAFETY: the path is null-terminated; the key is closed by `Key`.
+    let status = unsafe {
+        if create {
+            RegCreateKeyExW(
+                root,
+                PCWSTR(wide_path.as_ptr()),
+                None,
+                PCWSTR::null(),
+                REG_OPTION_NON_VOLATILE,
+                access | KEY_WOW64_64KEY,
+                None,
+                &mut key,
+                None,
+            )
+        } else {
+            RegOpenKeyExW(
+                root,
+                PCWSTR(wide_path.as_ptr()),
+                None,
+                access | KEY_WOW64_64KEY,
+                &mut key,
+            )
+        }
+    };
+    match status {
+        ERROR_SUCCESS => Ok(Some(Key(key))),
+        ERROR_FILE_NOT_FOUND if !create => Ok(None),
+        status => Err(status.into()),
+    }
+}
+
+fn encode(value: &RegValue) -> (REG_VALUE_TYPE, Vec<u8>) {
+    let text = |s: &str| -> Vec<u8> {
+        s.encode_utf16()
+            .chain(Some(0))
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    };
+    match value {
+        RegValue::Dword(v) => (REG_DWORD, v.to_le_bytes().to_vec()),
+        RegValue::Qword(v) => (REG_QWORD, v.to_le_bytes().to_vec()),
+        RegValue::String(v) => (REG_SZ, text(v)),
+        RegValue::ExpandString(v) => (REG_EXPAND_SZ, text(v)),
+        RegValue::MultiString(items) => {
+            let mut bytes: Vec<u8> = items.iter().flat_map(|s| text(s)).collect();
+            bytes.extend([0, 0]);
+            (REG_MULTI_SZ, bytes)
+        }
+        RegValue::Binary(v) => (REG_BINARY, v.clone()),
+        RegValue::Other { kind, bytes } => (REG_VALUE_TYPE(*kind), bytes.clone()),
+    }
+}
+
+/// Writes a value, creating the key when it does not exist.
+pub(crate) fn set_value(root: HKEY, path: &str, name: &str, value: &RegValue) -> WinResult<()> {
+    let key = set_key(root, path, KEY_SET_VALUE, true)?
+        .ok_or_else(|| windows::core::Error::from(ERROR_FILE_NOT_FOUND.to_hresult()))?;
+    let name = wide(name);
+    let (kind, bytes) = encode(value);
+    // SAFETY: the name is null-terminated; the data is the encoded value.
+    unsafe { RegSetValueExW(key.0, PCWSTR(name.as_ptr()), None, kind, Some(&bytes)) }.ok()
+}
+
+/// Deletes a value. A missing key or value is not an error.
+pub(crate) fn delete_value(root: HKEY, path: &str, name: &str) -> WinResult<()> {
+    let Some(key) = set_key(root, path, KEY_SET_VALUE, false)? else {
+        return Ok(());
+    };
+    let name = wide(name);
+    // SAFETY: the name is null-terminated.
+    match unsafe { RegDeleteValueW(key.0, PCWSTR(name.as_ptr())) } {
+        ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
+        status => Err(status.into()),
+    }
+}
+
+/// Deletes a key when it has neither values nor subkeys. Returns whether it
+/// is gone.
+pub(crate) fn delete_key_if_empty(root: HKEY, path: &str) -> WinResult<bool> {
+    let Some(key) = set_key(root, path, KEY_READ, false)? else {
+        return Ok(true);
+    };
+    let mut subkeys = 0u32;
+    let mut values = 0u32;
+    // SAFETY: only the two counts are requested.
+    let status = unsafe {
+        RegQueryInfoKeyW(
+            key.0,
+            None,
+            None,
+            None,
+            Some(&mut subkeys),
+            None,
+            None,
+            Some(&mut values),
+            None,
+            None,
+            None,
+            None,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return Err(status.into());
+    }
+    drop(key);
+    if subkeys > 0 || values > 0 {
+        return Ok(false);
+    }
+    let path = wide(path);
+    // SAFETY: the path is null-terminated.
+    match unsafe { RegDeleteKeyExW(root, PCWSTR(path.as_ptr()), KEY_WOW64_64KEY.0, None) } {
+        ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(true),
+        status => Err(status.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_encode_as_windows_stores_them() {
+        assert_eq!(encode(&RegValue::Dword(1)), (REG_DWORD, vec![1, 0, 0, 0]));
+        assert_eq!(
+            encode(&RegValue::String("A".into())),
+            (REG_SZ, vec![65, 0, 0, 0])
+        );
+        assert_eq!(
+            encode(&RegValue::MultiString(vec!["A".into(), "B".into()])),
+            (REG_MULTI_SZ, vec![65, 0, 0, 0, 66, 0, 0, 0, 0, 0])
+        );
+        for value in [
+            RegValue::Dword(7),
+            RegValue::Qword(1 << 40),
+            RegValue::String("x=1;".into()),
+            RegValue::ExpandString("%SystemRoot%".into()),
+            RegValue::MultiString(vec!["a".into(), "b".into()]),
+            RegValue::Binary(vec![3, 0, 0, 0, 9]),
+        ] {
+            let (kind, bytes) = encode(&value);
+            assert_eq!(decode(kind, &bytes), value);
+        }
+    }
 }

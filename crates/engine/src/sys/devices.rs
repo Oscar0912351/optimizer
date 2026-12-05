@@ -193,3 +193,69 @@ pub(crate) fn filetime_date(time: FILETIME) -> Option<String> {
         .ok()
         .map(|t| t.date().to_string())
 }
+
+impl Device<'_> {
+    /// The driver's key under its setup class, for example
+    /// `{4d36e972-e325-11ce-bfc1-08002be10318}` followed by `0001`.
+    pub(crate) fn driver_key(&self) -> ProbeResult<Option<String>> {
+        use windows::Win32::Devices::DeviceAndDriverInstallation::{
+            SetupDiGetDeviceRegistryPropertyW, SPDRP_DRIVER,
+        };
+        let mut buffer = [0u8; 512];
+        let mut needed = 0u32;
+        // SAFETY: the buffer and its size are passed together.
+        let result = unsafe {
+            SetupDiGetDeviceRegistryPropertyW(
+                *self.set.set,
+                &self.data,
+                SPDRP_DRIVER,
+                None,
+                Some(&mut buffer),
+                Some(&mut needed),
+            )
+        };
+        match result {
+            Ok(()) => {
+                let used = (needed as usize).min(buffer.len());
+                Ok(super::clean(&super::from_wide(&super::utf16_units(
+                    &buffer[..used],
+                ))))
+            }
+            Err(error)
+                if error.code() == windows::Win32::Foundation::ERROR_INVALID_DATA.to_hresult() =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Restarts the device so its driver reads changed settings (05 §9:
+    /// a network adapter drops for a few seconds).
+    pub(crate) fn restart(&self) -> windows::core::Result<()> {
+        use windows::Win32::Devices::DeviceAndDriverInstallation::{
+            SetupDiCallClassInstaller, SetupDiSetClassInstallParamsW, DICS_FLAG_GLOBAL,
+            DICS_PROPCHANGE, DIF_PROPERTYCHANGE, SP_CLASSINSTALL_HEADER, SP_PROPCHANGE_PARAMS,
+        };
+        let params = SP_PROPCHANGE_PARAMS {
+            ClassInstallHeader: SP_CLASSINSTALL_HEADER {
+                cbSize: size_of::<SP_CLASSINSTALL_HEADER>() as u32,
+                InstallFunction: DIF_PROPERTYCHANGE,
+            },
+            StateChange: DICS_PROPCHANGE,
+            Scope: DICS_FLAG_GLOBAL,
+            HwProfile: 0,
+        };
+        // SAFETY: the parameters start with their header, as SetupAPI
+        // requires, and live for both calls.
+        unsafe {
+            SetupDiSetClassInstallParamsW(
+                *self.set.set,
+                Some(&self.data),
+                Some(&params.ClassInstallHeader),
+                size_of::<SP_PROPCHANGE_PARAMS>() as u32,
+            )?;
+            SetupDiCallClassInstaller(DIF_PROPERTYCHANGE, *self.set.set, Some(&self.data))
+        }
+    }
+}

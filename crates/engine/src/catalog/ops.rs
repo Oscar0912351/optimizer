@@ -1,6 +1,6 @@
 //! Operation types (01 §3.2, 03 §8): what a tweak wants to be true, where
-//! it writes and what a read returns. Reading lives in `crate::ops`;
-//! writing comes with phase 4.
+//! it writes and what a read returns. Reading and writing live in
+//! `crate::ops`.
 
 use serde::{Deserialize, Serialize};
 
@@ -454,6 +454,153 @@ impl Operation {
             Operation::AppPackage { installed, .. } => !installed,
             Operation::DiskEncryption { decrypted, .. } => *decrypted,
             _ => true,
+        }
+    }
+}
+
+impl Target {
+    /// Identifies the place across reads, without what is only for display
+    /// (an adapter's name, a startup app's publisher).
+    pub fn place_key(&self) -> String {
+        let l = |s: &str| s.to_ascii_lowercase();
+        match self {
+            Target::Registry { hive, key, name } => {
+                format!("registry:{hive:?}:{}:{}", l(key), l(name))
+            }
+            Target::RegistryField {
+                hive,
+                key,
+                name,
+                field,
+            } => format!("field:{hive:?}:{}:{}:{}", l(key), l(name), l(field)),
+            Target::PowerMode { source } => format!("power_mode:{source:?}"),
+            Target::ActivePowerScheme => "power_scheme".into(),
+            Target::Device {
+                class,
+                instance,
+                keyword,
+                ..
+            } => format!("device:{class:?}:{instance}:{}", l(keyword)),
+            Target::ScheduledTask { path } => format!("task:{}", l(path)),
+            Target::Volume {
+                setting,
+                filesystem,
+            } => format!("volume:{setting:?}:{filesystem:?}"),
+            Target::DefenderPreference { name } => format!("defender:{}", l(name)),
+            Target::OptionalFeature { name } => format!("feature:{}", l(name)),
+            Target::StartupEntry(entry) => format!("startup:{}", l(&entry.id)),
+            Target::AppPackage { family } => format!("package:{}", l(family)),
+            Target::DiskEncryption { drive } => format!("disk:{drive:?}"),
+        }
+    }
+}
+
+impl StartupEntry {
+    /// The value name Windows keeps the entry's state under.
+    pub fn value_name(&self) -> Option<&str> {
+        let (location, name) = self.id.split_once(':')?;
+        (location == self.location.code()
+            && !name.is_empty()
+            && !name.contains(std::path::is_separator))
+        .then_some(name)
+    }
+}
+
+impl Operation {
+    /// Whether a target from a snapshot belongs to this operation: the same
+    /// type and the place the catalogue gives. Only the instance comes from
+    /// the snapshot, and it is checked too (05 §11).
+    pub fn owns_target(&self, target: &Target) -> bool {
+        let eq = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+        match (self, target) {
+            (
+                Operation::RegistryValue {
+                    hive, key, name, ..
+                },
+                Target::Registry {
+                    hive: h,
+                    key: k,
+                    name: n,
+                },
+            ) => hive == h && eq(key, k) && eq(name, n),
+            (
+                Operation::RegistryStringField {
+                    hive,
+                    key,
+                    name,
+                    field,
+                    ..
+                },
+                Target::RegistryField {
+                    hive: h,
+                    key: k,
+                    name: n,
+                    field: f,
+                },
+            ) => hive == h && eq(key, k) && eq(name, n) && eq(field, f),
+            (Operation::PowerMode { source, .. }, Target::PowerMode { source: s }) => source == s,
+            (Operation::PowerScheme { .. }, Target::ActivePowerScheme) => true,
+            (
+                Operation::DeviceSetting { class, keyword, .. },
+                Target::Device {
+                    class: c,
+                    instance,
+                    keyword: k,
+                    ..
+                },
+            ) => {
+                class == c
+                    && eq(keyword, k)
+                    && instance.len() == 4
+                    && instance.bytes().all(|b| b.is_ascii_digit())
+            }
+            (Operation::ScheduledTask { path, .. }, Target::ScheduledTask { path: p }) => {
+                eq(path, p)
+            }
+            (
+                Operation::VolumeSetting {
+                    setting,
+                    filesystem,
+                    ..
+                },
+                Target::Volume {
+                    setting: s,
+                    filesystem: f,
+                },
+            ) => setting == s && filesystem == f,
+            (
+                Operation::DefenderPreference { name, .. },
+                Target::DefenderPreference { name: n },
+            )
+            | (Operation::OptionalFeature { name, .. }, Target::OptionalFeature { name: n }) => {
+                eq(name, n)
+            }
+            (Operation::StartupEntry { .. }, Target::StartupEntry(entry)) => {
+                entry.value_name().is_some()
+            }
+            (Operation::AppPackage { family, .. }, Target::AppPackage { family: f }) => {
+                eq(family, f)
+            }
+            (Operation::DiskEncryption { drive, .. }, Target::DiskEncryption { drive: d }) => {
+                drive == d
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a restore came back to the value it should: the field alone
+    /// for a string field (the rest of the text may have changed), the whole
+    /// value otherwise.
+    pub fn restored(&self, expected: &OpValue, now: &OpValue) -> bool {
+        match self {
+            Operation::RegistryStringField { field, .. } => {
+                let field_of = |value: &OpValue| match value {
+                    OpValue::String(text) => crate::ops::string_field(text, field),
+                    _ => None,
+                };
+                field_of(expected) == field_of(now)
+            }
+            _ => expected == now,
         }
     }
 }

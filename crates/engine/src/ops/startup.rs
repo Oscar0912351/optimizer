@@ -3,10 +3,16 @@
 //! Windows keeps under `StartupApproved`. Packaged apps' startup tasks are
 //! not read (see DECISIONS, fase 3).
 //!
-//! Never offered, and therefore not returned: Windows' own entries,
-//! security products and programs from the publisher of an installed sound,
-//! display or input driver. The recognition is the proposal in 04 §9 (A25),
-//! tested in phase 4.
+//! Never offered, and therefore not returned (04 §9, A25, tightened in
+//! phase 4, see DECISIONS):
+//! - Windows' own entries and security products.
+//! - Programs from the publisher of an installed sound, display or input
+//!   driver.
+//! - Programs from the publisher of an installed third-party service or
+//!   kernel driver, or in the same folder as one: anti-cheat, VPNs and
+//!   device software keep working.
+//! - Programs without a valid signature: what cannot be recognised is not
+//!   turned off.
 
 use std::path::Path;
 
@@ -29,13 +35,50 @@ use crate::sys::{shell, signature};
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN32: &str = r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
-const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+pub(super) const APPROVED: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
 
 /// What makes an entry one that is never turned off.
 struct Exceptions {
     windows_dir: String,
     security_dirs: Vec<String>,
     driver_publishers: Vec<String>,
+    /// Signers of third-party services and kernel drivers.
+    service_publishers: Vec<String>,
+    /// Folders of third-party services and kernel drivers.
+    service_dirs: Vec<String>,
+}
+
+/// The file a service's `ImagePath` points at, with Windows' own prefixes
+/// resolved. `None` for paths relative to the Windows folder.
+pub(crate) fn service_file(image_path: &str, windows_dir: &str) -> Option<String> {
+    let text = image_path.trim();
+    let text = text.strip_prefix(r"\??\").unwrap_or(text);
+    // Unquoted paths with spaces end at the program's extension.
+    let lowered = text.to_lowercase();
+    let end = [".exe", ".sys"]
+        .iter()
+        .filter_map(|ext| lowered.find(ext).map(|i| i + ext.len()))
+        .min();
+    let path = match end {
+        Some(end) if !text.starts_with('"') => text[..end].to_owned(),
+        _ => program(text)?,
+    };
+    let path = path.as_str();
+    let lowered = path.to_lowercase();
+    if let Some(rest) = lowered.strip_prefix(r"\systemroot\") {
+        return Some(format!("{windows_dir}{rest}"));
+    }
+    // `System32\drivers\x.sys` and similar are relative to the Windows folder.
+    let absolute = path.len() > 2 && path.as_bytes()[1] == b':';
+    absolute.then(|| shell::expand(path))
+}
+
+/// A folder deep enough to belong to one product, such as
+/// `c:\program files\riot vanguard\`, never `c:\program files\` itself.
+fn product_folder(path: &str) -> Option<String> {
+    parent(path).filter(|p| p.trim_end_matches('\\').matches('\\').count() >= 2)
 }
 
 fn lower(path: &str) -> String {
@@ -134,25 +177,108 @@ impl Exceptions {
         }
         driver_publishers.sort();
         driver_publishers.dedup();
+        let (service_publishers, service_dirs) = services(&windows_dir);
         Self {
             windows_dir,
             security_dirs,
             driver_publishers,
+            service_publishers,
+            service_dirs,
         }
     }
 
+    #[cfg(test)]
     fn keeps(&self, program: Option<&str>, publisher: Option<&str>) -> bool {
-        if publisher == Some("Microsoft Windows") {
-            return true;
+        self.kept_because(program, publisher).is_some()
+    }
+
+    /// Why an entry is never offered, or `None` when it is.
+    fn kept_because(&self, program: Option<&str>, publisher: Option<&str>) -> Option<&'static str> {
+        // Without a valid signature the program cannot be recognised, so it
+        // is never offered (A25, see DECISIONS fase 4).
+        let Some(publisher) = publisher else {
+            return Some("no valid signature");
+        };
+        if publisher == "Microsoft Windows" {
+            return Some("part of Windows");
         }
         if let Some(program) = program.map(lower) {
-            if program.starts_with(&self.windows_dir)
-                || self.security_dirs.iter().any(|d| program.starts_with(d))
-            {
-                return true;
+            if program.starts_with(&self.windows_dir) {
+                return Some("in the Windows folder");
+            }
+            if self.security_dirs.iter().any(|d| program.starts_with(d)) {
+                return Some("a security product");
+            }
+            if self.service_dirs.iter().any(|d| program.starts_with(d)) {
+                return Some("in the folder of a service or driver");
             }
         }
-        publisher.is_some_and(|p| self.driver_publishers.contains(&company(p)))
+        let publisher = company(publisher);
+        if self.driver_publishers.contains(&publisher) {
+            return Some("from the publisher of a sound, display or input driver");
+        }
+        self.service_publishers
+            .contains(&publisher)
+            .then_some("from the publisher of a service or driver")
+    }
+}
+
+/// Signers and folders of the services and kernel drivers installed outside
+/// the Windows folder. Microsoft's own are left out, or every Microsoft app
+/// would be kept.
+fn services(windows_dir: &str) -> (Vec<String>, Vec<String>) {
+    let names = registry::subkeys(HKEY_LOCAL_MACHINE, SERVICES)
+        .unwrap_or_else(|reason| {
+            log::warn!("scan: services could not be read: {reason}");
+            None
+        })
+        .unwrap_or_default();
+    let mut publishers = Vec::new();
+    let mut dirs = Vec::new();
+    for name in names {
+        let path = format!(r"{SERVICES}\{name}");
+        let image = match registry::read_value(HKEY_LOCAL_MACHINE, &path, "ImagePath") {
+            Ok(Some(RegValue::String(text) | RegValue::ExpandString(text))) => text,
+            _ => continue,
+        };
+        let Some(file) = service_file(&image, windows_dir) else {
+            continue;
+        };
+        let file_lower = lower(&file);
+        if file_lower.starts_with(windows_dir) || !Path::new(&file).is_file() {
+            continue;
+        }
+        let signer = signature::signer(&file);
+        if signer
+            .as_deref()
+            .is_some_and(|s| company(s).starts_with("microsoft"))
+        {
+            continue;
+        }
+        if let Some(signer) = signer {
+            publishers.push(company(&signer));
+        }
+        if let Some(folder) = product_folder(&file) {
+            dirs.push(folder);
+        }
+    }
+    publishers.sort();
+    publishers.dedup();
+    dirs.sort();
+    dirs.dedup();
+    (publishers, dirs)
+}
+
+impl Exceptions {
+    #[cfg(test)]
+    fn empty() -> Self {
+        Self {
+            windows_dir: r"c:\windows\".into(),
+            security_dirs: Vec::new(),
+            driver_publishers: Vec::new(),
+            service_publishers: Vec::new(),
+            service_dirs: Vec::new(),
+        }
     }
 }
 
@@ -210,7 +336,11 @@ fn entry(
         .as_deref()
         .filter(|p| Path::new(p).is_file())
         .and_then(signature::signer);
-    if exceptions.keeps(program.as_deref(), publisher.as_deref()) {
+    if let Some(why) = exceptions.kept_because(program.as_deref(), publisher.as_deref()) {
+        log::info!(
+            "scan: startup app {display} ({}) is never offered: {why}",
+            publisher.as_deref().unwrap_or("unsigned")
+        );
         return None;
     }
     let state = approvals
@@ -374,6 +504,59 @@ mod tests {
         assert!(approved(Some(&RegValue::Binary(vec![6, 0, 0]))));
         assert!(!approved(Some(&RegValue::Binary(vec![3, 0, 0]))));
         assert!(!approved(Some(&RegValue::Binary(vec![7, 0, 0]))));
+    }
+
+    #[test]
+    fn service_paths_resolve_windows_prefixes() {
+        let windows = r"c:\windows\";
+        assert_eq!(
+            service_file(r"\SystemRoot\System32\drivers\x.sys", windows).as_deref(),
+            Some(r"c:\windows\system32\drivers\x.sys")
+        );
+        assert_eq!(service_file(r"System32\drivers\x.sys", windows), None);
+        assert_eq!(
+            service_file(r"\??\C:\Program Files\Riot Vanguard\vgk.sys", windows).as_deref(),
+            Some(r"C:\Program Files\Riot Vanguard\vgk.sys")
+        );
+        assert_eq!(
+            service_file(r#""C:\Program Files\App\svc.exe" -k run"#, windows).as_deref(),
+            Some(r"C:\Program Files\App\svc.exe")
+        );
+    }
+
+    #[test]
+    fn only_a_folder_of_one_product_counts() {
+        assert_eq!(
+            product_folder(r"C:\Program Files\Riot Vanguard\vgc.exe").as_deref(),
+            Some(r"c:\program files\riot vanguard\")
+        );
+        assert_eq!(product_folder(r"C:\Program Files\svc.exe"), None);
+        assert_eq!(product_folder(r"C:\svc.exe"), None);
+    }
+
+    #[test]
+    fn what_cannot_be_recognised_or_belongs_to_a_service_is_kept() {
+        let mut exceptions = Exceptions::empty();
+        exceptions
+            .service_publishers
+            .push(company("Riot Games, Inc."));
+        exceptions
+            .service_dirs
+            .push(r"c:\program files\x-vpn\".into());
+        // Unsigned: never offered.
+        assert!(exceptions.keeps(Some(r"C:\Tools\dock.exe"), None));
+        // Same publisher as the anti-cheat service.
+        assert!(exceptions.keeps(
+            Some(r"C:\Riot Games\Riot Client\RiotClientServices.exe"),
+            Some("Riot Games, Inc.")
+        ));
+        // In the folder of a VPN's service.
+        assert!(exceptions.keeps(Some(r"C:\Program Files\X-VPN\tray.exe"), Some("X-VPN Ltd")));
+        // An ordinary signed app is offered.
+        assert!(!exceptions.keeps(
+            Some(r"C:\Users\u\AppData\Local\Discord\Update.exe"),
+            Some("Discord Inc.")
+        ));
     }
 
     #[test]

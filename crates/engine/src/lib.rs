@@ -7,11 +7,16 @@
 /// Engine version. Always equal to the app version (one workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub mod apply;
 pub mod catalog;
 pub mod measure;
 pub mod ops;
 pub mod planner;
 pub mod profile;
+pub mod run;
 pub mod scan;
 pub mod state;
+pub mod store;
 mod sys;
+
+pub use sys::wmi::ComScope;
