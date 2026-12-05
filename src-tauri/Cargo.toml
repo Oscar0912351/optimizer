@@ -1,0 +1,39 @@
+[package]
+name = "ossi-optimizer"
+description = "OSSI Optimizer desktop shell: window, IPC, account and updates."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "ossi_optimizer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# The app binary requires administrator (manifest), so its test harness could
+# not start from a normal terminal. All tests live in the lib.
+[[bin]]
+name = "ossi-optimizer"
+path = "src/main.rs"
+test = false
+
+[build-dependencies]
+tauri-build = { version = "2.7.5", features = [] }
+
+[dependencies]
+log = "0.4.35"
+ossi-engine.workspace = true
+serde = { version = "1.0.229", features = ["derive"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+tauri = { version = "2.12.6", features = [] }
+tauri-plugin-log = "2.10.2"
+tauri-plugin-single-instance = "2.5.5"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true

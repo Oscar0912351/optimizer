@@ -1,0 +1,13 @@
+[package]
+name = "ossi-engine"
+description = "OSSI Optimizer system engine: scan, catalogue, plans, apply, verify and undo. No UI, no network."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

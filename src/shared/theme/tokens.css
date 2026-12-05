@@ -1,0 +1,7 @@
+/* Design tokens from plan 07 §3. Only tokens in use are defined.
+   --bg-canvas uses its solid fallback until the window gets Mica (phase 8). */
+:root {
+  --bg-canvas: #090a0c;
+  --ink-1: #f4f5f7;
+  --ink-3: rgba(244, 245, 247, 0.48);
+}

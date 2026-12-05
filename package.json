@@ -1,0 +1,39 @@
+{
+  "name": "ossi-optimizer",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "One-click Windows 11 optimizer. Every change is verified, recorded and can be undone.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Oscar0912351/optimizer.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:app": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "bindings": "cargo test -p ossi-optimizer --lib export_bindings",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0"
+  }
+}
