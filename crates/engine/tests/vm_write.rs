@@ -95,3 +95,130 @@ fn registry_operations_round_trip_against_the_test_key() {
         round_trip(&mut sys, &op);
     }
 }
+
+/// One test-only tweak around a single operation, so a round trip does not
+/// depend on whether the planner would offer it on this machine.
+fn single(op: &str) -> Operation {
+    let text = format!(
+        r#"
+[[tweak]]
+id = "test.vm.single"
+tier = "optimized"
+group = "performance"
+costs = []
+evidence = "A"
+effect = "documented"
+reboot = "none"
+lifecycle = "candidate"
+sources = ["https://learn.microsoft.com/"]
+
+[[tweak.op]]
+{op}
+"#
+    );
+    let catalog = Catalog::parse(&[("gaming", &text)]).unwrap();
+    catalog.get("test.vm.single").unwrap().ops[0].clone()
+}
+
+/// Write, read back, restore and read again for every place the operation
+/// reads, timing each step (05 §14, every operation type).
+fn round_trip_any(sys: &mut SystemOps<'_>, label: &str, op: &Operation) {
+    let reads = sys.read(op).unwrap();
+    assert!(
+        !reads.is_empty(),
+        "{label}: nothing to write on this machine"
+    );
+    for read in reads {
+        assert!(!op.matches(&read), "{label}: already as wanted, {read:?}");
+        let (before, created) = sys.snapshot(op, &read.target).unwrap();
+        let started = std::time::Instant::now();
+        sys.write(op, &read.target).unwrap();
+        let wrote = started.elapsed();
+        let after = sys
+            .read(op)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.target == read.target)
+            .unwrap();
+        assert!(op.matches(&after), "{label}: read back {after:?}");
+        let snapshot = OpSnapshot {
+            op: 0,
+            kind: op.kind().into(),
+            target: read.target.clone(),
+            before: before.clone(),
+            written: op.desired(),
+            created,
+        };
+        let started = std::time::Instant::now();
+        let fallback = sys.restore(op, &snapshot).unwrap();
+        let restored_in = started.elapsed();
+        let (now, _) = sys.snapshot(op, &read.target).unwrap();
+        assert!(op.restored(&before, &now), "{label}: restored to {now:?}");
+        eprintln!(
+            "{label}: {:?} -> {:?} -> {now:?}; write {wrote:?}, restore {restored_in:?}, fallback {fallback:?}",
+            read.current, after.current
+        );
+    }
+}
+
+#[test]
+#[ignore = "writes to Windows; only in the test VM"]
+fn every_other_operation_type_round_trips() {
+    if !in_vm() {
+        eprintln!("skipped: set OSSI_VM=1 in the test VM");
+        return;
+    }
+    let _com = ComScope::enter();
+    let catalog = Catalog::embedded().unwrap();
+    let scan = ossi_engine::scan::scan(&catalog, |_| {}).unwrap();
+    let mut sys = SystemOps::new(&scan.profile);
+    sys.ensure_writable().expect("run elevated");
+    let mut ops = vec![
+        (
+            "power_mode",
+            single("type = \"power_mode\"\nsource = \"ac\"\nmode = \"best_performance\""),
+        ),
+        (
+            "power_scheme",
+            catalog.get("power.plan.performance").unwrap().ops[0].clone(),
+        ),
+        (
+            "scheduled_task",
+            single(
+                r#"type = "scheduled_task"
+path = '\Microsoft\Windows\Defrag\ScheduledDefrag'
+enabled = false"#,
+            ),
+        ),
+        (
+            "optional_feature",
+            single("type = \"optional_feature\"\nname = \"TelnetClient\"\nenabled = true"),
+        ),
+    ];
+    if let Ok(volume) = std::env::var("OSSI_VM_TRIM") {
+        ops.push((
+            "volume_setting",
+            single(&format!(
+                "type = \"volume_setting\"\nsetting = \"delete_notify\"\nfilesystem = \"ntfs\"\nenabled = {volume}"
+            )),
+        ));
+    }
+    if let (Ok(keyword), Ok(value)) = (
+        std::env::var("OSSI_VM_NET_KEYWORD"),
+        std::env::var("OSSI_VM_NET_VALUE"),
+    ) {
+        ops.push((
+            "device_setting",
+            single(&format!(
+                "type = \"device_setting\"\nclass = \"net\"\nkeyword = \"{keyword}\"\nvalue = \"{value}\""
+            )),
+        ));
+    }
+    let only = std::env::var("OSSI_VM_ONLY").ok();
+    for (label, op) in &ops {
+        if only.as_deref().is_some_and(|o| o != *label) {
+            continue;
+        }
+        round_trip_any(&mut sys, label, op);
+    }
+}
