@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "scanned_at": "2026-12-05T12:00:00Z",
+  "duration_ms": 450,
+  "os": {
+    "build": 26200,
+    "ubr": {
+      "known": 7309
+    },
+    "display_version": {
+      "known": "25H2"
+    },
+    "edition_id": {
+      "known": "Professional"
+    },
+    "edition": {
+      "known": "pro"
+    },
+    "product_type": "workstation",
+    "arch": "x64"
+  },
+  "cpu": {
+    "vendor": "amd",
+    "brand": {
+      "known": "AMD Ryzen 7 7700X 8-Core Processor"
+    },
+    "physical_cores": {
+      "known": 4
+    },
+    "logical_processors": {
+      "known": 4
+    },
+    "hybrid": {
+      "known": false
+    },
+    "l3_cache_bytes": {
+      "known": [
+        33554432
+      ]
+    }
+  },
+  "gpus": {
+    "known": [
+      {
+        "vendor": "vmware",
+        "name": {
+          "known": "VMware SVGA 3D"
+        },
+        "kind": {
+          "unknown": "not_supported"
+        },
+        "dedicated_memory_bytes": {
+          "known": 0
+        },
+        "driver_version": {
+          "known": "9.17.7.5"
+        },
+        "driver_date": {
+          "known": "2025-03-12"
+        }
+      }
+    ]
+  },
+  "displays": {
+    "known": [
+      {
+        "name": {
+          "unknown": "not_supported"
+        },
+        "internal": false,
+        "primary": {
+          "known": true
+        },
+        "mode": {
+          "known": {
+            "width": 1920,
+            "height": 1080,
+            "refresh_hz": 60
+          }
+        },
+        "max_refresh_hz": {
+          "known": 60
+        },
+        "gpu": 0
+      }
+    ]
+  },
+  "memory": {
+    "total_bytes": {
+      "known": 8589934592
+    },
+    "modules": {
+      "known": [
+        {
+          "size_bytes": 8589934592,
+          "kind": {
+            "known": "other"
+          },
+          "form_factor": {
+            "known": "dimm"
+          },
+          "speed_mts": {
+            "unknown": "not_supported"
+          },
+          "configured_speed_mts": {
+            "unknown": "not_supported"
+          }
+        }
+      ]
+    }
+  },
+  "storage": {
+    "disks": {
+      "known": [
+        {
+          "model": {
+            "known": "NVMe VMware Virtual NVMe Disk"
+          },
+          "media": {
+            "known": "ssd"
+          },
+          "bus": {
+            "known": "nvme"
+          },
+          "size_bytes": {
+            "known": 85899345920
+          },
+          "is_system": {
+            "known": true
+          }
+        }
+      ]
+    },
+    "system_drive_free_bytes": {
+      "known": 60000000000
+    },
+    "system_drive_total_bytes": {
+      "known": 85200000000
+    }
+  },
+  "network": {
+    "known": [
+      {
+        "kind": "wired",
+        "name": {
+          "known": "Intel(R) 82574L Gigabit Network Connection"
+        },
+        "link_speed_bps": {
+          "known": 1000000000
+        }
+      }
+    ]
+  },
+  "power": {
+    "source": {
+      "known": "ac"
+    },
+    "has_battery": {
+      "known": false
+    },
+    "active_scheme": {
+      "known": {
+        "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "name": {
+          "known": "Balanced"
+        }
+      }
+    },
+    "schemes": {
+      "known": [
+        {
+          "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+          "name": {
+            "known": "Balanced"
+          }
+        },
+        {
+          "guid": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+          "name": {
+            "known": "High performance"
+          }
+        },
+        {
+          "guid": "a1841308-3541-4fab-bc81-f71556f20b4a",
+          "name": {
+            "known": "Power saver"
+          }
+        }
+      ]
+    },
+    "modern_standby": {
+      "known": false
+    },
+    "platform_role": {
+      "known": "desktop"
+    }
+  },
+  "chassis": {
+    "known": "desktop"
+  },
+  "security": {
+    "tamper_protection": {
+      "known": true
+    },
+    "realtime_protection": {
+      "known": true
+    },
+    "defender_mode": {
+      "known": "Normal"
+    },
+    "antivirus": {
+      "known": [
+        {
+          "name": "Windows Defender",
+          "enabled": true,
+          "is_defender": true
+        }
+      ]
+    },
+    "vbs": {
+      "known": "off"
+    },
+    "memory_integrity_running": {
+      "known": false
+    },
+    "uac": {
+      "enabled": {
+        "known": true
+      },
+      "admin_prompt": {
+        "known": 5
+      },
+      "secure_desktop": {
+        "known": true
+      }
+    },
+    "system_drive_encryption": {
+      "known": {
+        "protection": "off",
+        "conversion": "fully_decrypted"
+      }
+    },
+    "secure_boot": {
+      "known": "on"
+    }
+  },
+  "environment": {
+    "virtual_machine": {
+      "known": true
+    },
+    "domain_joined": {
+      "known": false
+    },
+    "entra_joined": {
+      "known": false
+    },
+    "mdm_enrolled": {
+      "known": false
+    },
+    "reboot_pending": {
+      "known": []
+    },
+    "elevated": true,
+    "process_is_interactive_user": {
+      "known": true
+    }
+  }
+}

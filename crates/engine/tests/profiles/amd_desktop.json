@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "scanned_at": "2026-12-05T12:00:00Z",
+  "duration_ms": 450,
+  "os": {
+    "build": 26300,
+    "ubr": {
+      "known": 9974
+    },
+    "display_version": {
+      "known": "26H2"
+    },
+    "edition_id": {
+      "known": "Professional"
+    },
+    "edition": {
+      "known": "pro"
+    },
+    "product_type": "workstation",
+    "arch": "x64"
+  },
+  "cpu": {
+    "vendor": "amd",
+    "brand": {
+      "known": "AMD Ryzen 7 7700X 8-Core Processor"
+    },
+    "physical_cores": {
+      "known": 8
+    },
+    "logical_processors": {
+      "known": 16
+    },
+    "hybrid": {
+      "known": false
+    },
+    "l3_cache_bytes": {
+      "known": [
+        33554432
+      ]
+    }
+  },
+  "gpus": {
+    "known": [
+      {
+        "vendor": "nvidia",
+        "name": {
+          "known": "NVIDIA GeForce RTX 4070"
+        },
+        "kind": {
+          "known": "discrete"
+        },
+        "dedicated_memory_bytes": {
+          "known": 12593397760
+        },
+        "driver_version": {
+          "known": "32.0.16.2140"
+        },
+        "driver_date": {
+          "known": "2026-11-21"
+        }
+      }
+    ]
+  },
+  "displays": {
+    "known": [
+      {
+        "name": {
+          "known": "XG259QN"
+        },
+        "internal": false,
+        "primary": {
+          "known": true
+        },
+        "mode": {
+          "known": {
+            "width": 1920,
+            "height": 1080,
+            "refresh_hz": 360
+          }
+        },
+        "max_refresh_hz": {
+          "known": 360
+        },
+        "gpu": 0
+      },
+      {
+        "name": {
+          "known": "EI242QR"
+        },
+        "internal": false,
+        "primary": {
+          "known": false
+        },
+        "mode": {
+          "known": {
+            "width": 1920,
+            "height": 1080,
+            "refresh_hz": 120
+          }
+        },
+        "max_refresh_hz": {
+          "known": 144
+        },
+        "gpu": 0
+      }
+    ]
+  },
+  "memory": {
+    "total_bytes": {
+      "known": 33408028672
+    },
+    "modules": {
+      "known": [
+        {
+          "size_bytes": 17179869184,
+          "kind": {
+            "known": "ddr5"
+          },
+          "form_factor": {
+            "known": "dimm"
+          },
+          "speed_mts": {
+            "known": 5600
+          },
+          "configured_speed_mts": {
+            "known": 5600
+          }
+        },
+        {
+          "size_bytes": 17179869184,
+          "kind": {
+            "known": "ddr5"
+          },
+          "form_factor": {
+            "known": "dimm"
+          },
+          "speed_mts": {
+            "known": 5600
+          },
+          "configured_speed_mts": {
+            "known": 5600
+          }
+        }
+      ]
+    }
+  },
+  "storage": {
+    "disks": {
+      "known": [
+        {
+          "model": {
+            "known": "KINGSTON SNV2S2000G"
+          },
+          "media": {
+            "known": "ssd"
+          },
+          "bus": {
+            "known": "nvme"
+          },
+          "size_bytes": {
+            "known": 2000398934016
+          },
+          "is_system": {
+            "known": true
+          }
+        }
+      ]
+    },
+    "system_drive_free_bytes": {
+      "known": 1379565875200
+    },
+    "system_drive_total_bytes": {
+      "known": 1999233871872
+    }
+  },
+  "network": {
+    "known": [
+      {
+        "kind": "wired",
+        "name": {
+          "known": "Realtek PCIe GbE Family Controller"
+        },
+        "link_speed_bps": {
+          "known": 1000000000
+        }
+      }
+    ]
+  },
+  "power": {
+    "source": {
+      "known": "ac"
+    },
+    "has_battery": {
+      "known": false
+    },
+    "active_scheme": {
+      "known": {
+        "guid": "42e99e58-f93d-4a33-ab90-8f71d4320e40",
+        "name": {
+          "known": "OSSI Ultimate Performance"
+        }
+      }
+    },
+    "schemes": {
+      "known": [
+        {
+          "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+          "name": {
+            "known": "Balanceret"
+          }
+        },
+        {
+          "guid": "42e99e58-f93d-4a33-ab90-8f71d4320e40",
+          "name": {
+            "known": "OSSI Ultimate Performance"
+          }
+        },
+        {
+          "guid": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+          "name": {
+            "known": "Høj ydeevne"
+          }
+        },
+        {
+          "guid": "a1841308-3541-4fab-bc81-f71556f20b4a",
+          "name": {
+            "known": "Strømbesparelse"
+          }
+        }
+      ]
+    },
+    "modern_standby": {
+      "known": false
+    },
+    "platform_role": {
+      "known": "desktop"
+    }
+  },
+  "chassis": {
+    "known": "desktop"
+  },
+  "security": {
+    "tamper_protection": {
+      "known": true
+    },
+    "realtime_protection": {
+      "known": true
+    },
+    "defender_mode": {
+      "known": "Normal"
+    },
+    "antivirus": {
+      "known": [
+        {
+          "name": "Windows Defender",
+          "enabled": true,
+          "is_defender": true
+        }
+      ]
+    },
+    "vbs": {
+      "known": "off"
+    },
+    "memory_integrity_running": {
+      "known": false
+    },
+    "uac": {
+      "enabled": {
+        "known": true
+      },
+      "admin_prompt": {
+        "known": 5
+      },
+      "secure_desktop": {
+        "known": true
+      }
+    },
+    "system_drive_encryption": {
+      "known": {
+        "protection": "off",
+        "conversion": "fully_decrypted"
+      }
+    },
+    "secure_boot": {
+      "known": "on"
+    }
+  },
+  "environment": {
+    "virtual_machine": {
+      "known": false
+    },
+    "domain_joined": {
+      "known": false
+    },
+    "entra_joined": {
+      "known": false
+    },
+    "mdm_enrolled": {
+      "known": false
+    },
+    "reboot_pending": {
+      "known": []
+    },
+    "elevated": true,
+    "process_is_interactive_user": {
+      "known": true
+    }
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "scanned_at": "2026-12-05T12:00:00Z",
+  "duration_ms": 450,
+  "os": {
+    "build": 26200,
+    "ubr": {
+      "known": 7309
+    },
+    "display_version": {
+      "known": "25H2"
+    },
+    "edition_id": {
+      "known": "Core"
+    },
+    "edition": {
+      "known": "home"
+    },
+    "product_type": "workstation",
+    "arch": "x64"
+  },
+  "cpu": {
+    "vendor": "intel",
+    "brand": {
+      "known": "Intel(R) Core(TM) Ultra 7 155H"
+    },
+    "physical_cores": {
+      "known": 16
+    },
+    "logical_processors": {
+      "known": 22
+    },
+    "hybrid": {
+      "known": true
+    },
+    "l3_cache_bytes": {
+      "known": [
+        25165824
+      ]
+    }
+  },
+  "gpus": {
+    "known": [
+      {
+        "vendor": "intel",
+        "name": {
+          "known": "Intel(R) Arc(TM) Graphics"
+        },
+        "kind": {
+          "known": "integrated"
+        },
+        "dedicated_memory_bytes": {
+          "known": 134217728
+        },
+        "driver_version": {
+          "known": "32.0.101.6913"
+        },
+        "driver_date": {
+          "known": "2026-07-15"
+        }
+      }
+    ]
+  },
+  "displays": {
+    "known": [
+      {
+        "name": {
+          "unknown": "not_supported"
+        },
+        "internal": true,
+        "primary": {
+          "known": true
+        },
+        "mode": {
+          "known": {
+            "width": 2880,
+            "height": 1800,
+            "refresh_hz": 60
+          }
+        },
+        "max_refresh_hz": {
+          "known": 120
+        },
+        "gpu": 0
+      }
+    ]
+  },
+  "memory": {
+    "total_bytes": {
+      "known": 33587544064
+    },
+    "modules": {
+      "known": [
+        {
+          "size_bytes": 17179869184,
+          "kind": {
+            "known": "lpddr5"
+          },
+          "form_factor": {
+            "known": "chip"
+          },
+          "speed_mts": {
+            "known": 7467
+          },
+          "configured_speed_mts": {
+            "known": 7467
+          }
+        },
+        {
+          "size_bytes": 17179869184,
+          "kind": {
+            "known": "lpddr5"
+          },
+          "form_factor": {
+            "known": "chip"
+          },
+          "speed_mts": {
+            "known": 7467
+          },
+          "configured_speed_mts": {
+            "known": 7467
+          }
+        }
+      ]
+    }
+  },
+  "storage": {
+    "disks": {
+      "known": [
+        {
+          "model": {
+            "known": "SAMSUNG MZVL41T0HBLB-00BL7"
+          },
+          "media": {
+            "known": "ssd"
+          },
+          "bus": {
+            "known": "nvme"
+          },
+          "size_bytes": {
+            "known": 1024209543168
+          },
+          "is_system": {
+            "known": true
+          }
+        }
+      ]
+    },
+    "system_drive_free_bytes": {
+      "known": 512000000000
+    },
+    "system_drive_total_bytes": {
+      "known": 1022870000000
+    }
+  },
+  "network": {
+    "known": [
+      {
+        "kind": "wireless",
+        "name": {
+          "known": "Intel(R) Wi-Fi 6E AX211 160MHz"
+        },
+        "link_speed_bps": {
+          "known": 1200000000
+        }
+      }
+    ]
+  },
+  "power": {
+    "source": {
+      "known": "battery"
+    },
+    "has_battery": {
+      "known": true
+    },
+    "active_scheme": {
+      "known": {
+        "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "name": {
+          "known": "Balanced"
+        }
+      }
+    },
+    "schemes": {
+      "known": [
+        {
+          "guid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+          "name": {
+            "known": "Balanced"
+          }
+        }
+      ]
+    },
+    "modern_standby": {
+      "known": true
+    },
+    "platform_role": {
+      "known": "mobile"
+    }
+  },
+  "chassis": {
+    "known": "laptop"
+  },
+  "security": {
+    "tamper_protection": {
+      "known": true
+    },
+    "realtime_protection": {
+      "known": true
+    },
+    "defender_mode": {
+      "known": "Normal"
+    },
+    "antivirus": {
+      "known": [
+        {
+          "name": "Windows Defender",
+          "enabled": true,
+          "is_defender": true
+        }
+      ]
+    },
+    "vbs": {
+      "known": "running"
+    },
+    "memory_integrity_running": {
+      "known": true
+    },
+    "uac": {
+      "enabled": {
+        "known": true
+      },
+      "admin_prompt": {
+        "known": 5
+      },
+      "secure_desktop": {
+        "known": true
+      }
+    },
+    "system_drive_encryption": {
+      "known": {
+        "protection": "on",
+        "conversion": "fully_encrypted"
+      }
+    },
+    "secure_boot": {
+      "known": "on"
+    }
+  },
+  "environment": {
+    "virtual_machine": {
+      "known": false
+    },
+    "domain_joined": {
+      "known": false
+    },
+    "entra_joined": {
+      "known": false
+    },
+    "mdm_enrolled": {
+      "known": false
+    },
+    "reboot_pending": {
+      "known": []
+    },
+    "elevated": true,
+    "process_is_interactive_user": {
+      "known": true
+    }
+  }
+}

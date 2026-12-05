@@ -2585,13 +2585,24 @@ dependencies = [
 [[package]]
 name = "ossi-engine"
 version = "0.1.0"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "windows",
+]
 
 [[package]]
 name = "ossi-opt"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "log",
  "ossi-engine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
