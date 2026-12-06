@@ -1,7 +1,7 @@
 //! Passive measurement before and after (06). Reads counters for 30
 //! seconds; writes nothing.
 
-mod boot;
+pub(crate) mod boot;
 mod compare;
 mod stats;
 
@@ -432,10 +432,6 @@ fn run(
     processes.sample(&query, Ok);
     let running_services = services::running_count().map(|n| MetricValue::single(f64::from(n)));
     let boot = boot::read(boot_since);
-    let seconds = |ms: fn(&boot::BootRecord) -> u32| {
-        boot.clone()
-            .map(|record| MetricValue::single(f64::from(ms(&record)) / 1000.0))
-    };
 
     if let (Some(before), Some(after)) = (own_start, own_cpu_time()) {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
@@ -459,11 +455,8 @@ fn run(
         metric(MetricId::MemUsed, memory.summary()),
         metric(MetricId::Processes, processes.summary()),
         metric(MetricId::Services, running_services),
-        metric(MetricId::BootTotal, seconds(|r| r.total_ms)),
-        metric(MetricId::BootMain, seconds(|r| r.main_ms)),
-        metric(MetricId::BootPost, seconds(|r| r.post_ms)),
     ];
-    Ok(Measurement {
+    let mut measurement = Measurement {
         phase,
         started_at,
         conditions: Conditions {
@@ -474,8 +467,47 @@ fn run(
         },
         status,
         metrics,
-        boot: probe_in("measure", "boot", boot.map(|record| record.info)),
-    })
+        boot: Probe::Unknown(UnknownReason::NotRecorded),
+    };
+    set_boot(&mut measurement, boot);
+    Ok(measurement)
+}
+
+/// Puts the boot times into a measurement, replacing any there.
+fn set_boot(measurement: &mut Measurement, boot: ProbeResult<boot::BootRecord>) {
+    let seconds = |ms: fn(&boot::BootRecord) -> u32| {
+        boot.clone()
+            .map(|record| MetricValue::single(f64::from(ms(&record)) / 1000.0))
+    };
+    measurement.metrics.retain(|m| !m.id.is_boot());
+    measurement.metrics.extend([
+        metric(MetricId::BootTotal, seconds(|r| r.total_ms)),
+        metric(MetricId::BootMain, seconds(|r| r.main_ms)),
+        metric(MetricId::BootPost, seconds(|r| r.post_ms)),
+    ]);
+    measurement.boot = probe_in("measure", "boot", boot.map(|record| record.info));
+}
+
+/// Whether the boot times are still missing because Windows had not
+/// written the event when the measurement was taken (06 §7).
+pub fn boot_missing(measurement: &Measurement) -> bool {
+    measurement.status != MeasureStatus::Skipped
+        && matches!(measurement.boot, Probe::Unknown(UnknownReason::NotRecorded))
+}
+
+/// Reads the boot times again for a measurement taken before Windows wrote
+/// the event: "filled in the next time the report opens" (06 §7). `since`
+/// is the same as when it was measured. Reads only.
+pub fn refresh_boot(measurement: &mut Measurement, since: Option<OffsetDateTime>) {
+    if boot_missing(measurement) {
+        set_boot(measurement, boot::read(since));
+    }
+}
+
+/// Seconds since Windows last started, fast startup included (06 §5). The
+/// after measurement following a restart waits for `SETTLED_UPTIME_S`.
+pub fn uptime_s() -> ProbeResult<u64> {
+    boot::since_start()
 }
 
 #[cfg(test)]

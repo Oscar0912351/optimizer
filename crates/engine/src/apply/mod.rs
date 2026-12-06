@@ -8,6 +8,8 @@
 
 mod undo;
 
+pub(crate) use undo::{owned_by_item, NoPoints};
+
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +19,7 @@ use time::OffsetDateTime;
 pub use undo::{undo, undo_all, UndoItem, UndoReport};
 
 use crate::catalog::{Catalog, Cost, OpRead, OpValue, Operation, Reboot, Target, Tweak};
-use crate::measure::Cancel;
+use crate::measure::{Cancel, Measurement, Phase};
 use crate::ops::OpReader;
 use crate::planner::{self, Plan, PlanError, PlanItem, PlanKind};
 use crate::profile::{Probe, RebootReason, SystemProfile, UnknownReason};
@@ -108,6 +110,8 @@ pub enum ApplyError {
     NotInRun { run: String, id: String },
     #[error("\"Restore original anyway\" applies to one tweak at a time")]
     ForceNeedsOneTweak,
+    #[error("run {run} is not waiting for a restart")]
+    NotWaitingForRestart { run: String },
 }
 
 impl From<StoreError> for ApplyError {
@@ -360,7 +364,7 @@ fn rollback(sys: &mut impl OpSystem, tweak: &Tweak, ops: &[OpSnapshot]) -> Resul
     Ok(())
 }
 
-fn status_after(tweak: &Tweak, in_progress: bool) -> ItemStatus {
+pub(crate) fn status_after(tweak: &Tweak, in_progress: bool) -> ItemStatus {
     match (in_progress, tweak.reboot) {
         (true, _) => ItemStatus::InProgress,
         (false, Reboot::Required) => ItemStatus::PendingReboot,
@@ -371,7 +375,10 @@ fn status_after(tweak: &Tweak, in_progress: bool) -> ItemStatus {
 
 /// The snapshot's operations, checked against the catalogue: same index,
 /// same type, same place (05 §5.3, §11).
-fn checked<'a>(tweak: &Tweak, ops: &'a [OpSnapshot]) -> Result<&'a [OpSnapshot], OpError> {
+pub(crate) fn checked<'a>(
+    tweak: &Tweak,
+    ops: &'a [OpSnapshot],
+) -> Result<&'a [OpSnapshot], OpError> {
     for snap in ops {
         let fits = tweak
             .ops
@@ -392,7 +399,7 @@ fn checked<'a>(tweak: &Tweak, ops: &'a [OpSnapshot]) -> Result<&'a [OpSnapshot],
     Ok(ops)
 }
 
-fn log_error(tweak: &str, error: &OpError) {
+pub(crate) fn log_error(tweak: &str, error: &OpError) {
     log::error!(
         "apply: {tweak} operation {} failed in {:?}: {:?} ({:#010x}) {}",
         error.op,
@@ -403,11 +410,11 @@ fn log_error(tweak: &str, error: &OpError) {
     );
 }
 
-struct Context<'a, S, P> {
-    store: &'a Store,
-    catalog: &'a Catalog,
-    sys: &'a mut S,
-    points: Option<&'a mut P>,
+pub(crate) struct Context<'a, S, P> {
+    pub(crate) store: &'a Store,
+    pub(crate) catalog: &'a Catalog,
+    pub(crate) sys: &'a mut S,
+    pub(crate) points: Option<&'a mut P>,
 }
 
 /// Steps 1–5 of 05 §7.1 for one tweak. Returns `false` when the run must
@@ -587,6 +594,8 @@ pub fn apply(
             .collect(),
         measurements: Default::default(),
         undo: Vec::new(),
+        confirmed_at: None,
+        reopen: None,
     };
     store.save_run(&run)?;
     if !run.items.is_empty() {
@@ -669,7 +678,7 @@ pub fn recover(
     })
 }
 
-fn recover_locked<S: OpSystem, P: RestorePoints>(
+pub(crate) fn recover_locked<S: OpSystem, P: RestorePoints>(
     cx: &mut Context<'_, S, P>,
 ) -> Result<Vec<String>, ApplyError> {
     let mut closed = Vec::new();
@@ -836,6 +845,26 @@ pub fn dry_run(
     })
 }
 
+/// Saves a measurement in its run: before is taken right after the scan
+/// (06 §4.1), after once the run is done or confirmed after the restart
+/// (06 §4.2, §4.3).
+pub fn record_measurement(
+    store: &Store,
+    run_id: &str,
+    measurement: Measurement,
+) -> Result<Run, ApplyError> {
+    let _lock = store.lock()?;
+    let mut run = store.run(run_id)?.ok_or_else(|| ApplyError::UnknownRun {
+        id: run_id.to_owned(),
+    })?;
+    match measurement.phase {
+        Phase::Before => run.measurements.before = Some(measurement),
+        Phase::After => run.measurements.after = Some(measurement),
+    }
+    store.save_run(&run)?;
+    Ok(run)
+}
+
 /// Every run, newest first.
 pub fn history(store: &Store) -> Result<Vec<RunSummary>, ApplyError> {
     let mut runs: Vec<RunSummary> = store.runs()?.iter().map(Run::summary).collect();
@@ -844,4 +873,4 @@ pub fn history(store: &Store) -> Result<Vec<RunSummary>, ApplyError> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -8,6 +8,7 @@ costs = ["security"]
 evidence = "A"
 effect = "documented"
 applies_when = 'security.vbs != "off" or security.memory_integrity_running'
+effective_when = 'security.vbs != "running" and not security.memory_integrity_running'
 reboot = "required"
 lifecycle = "candidate"
 sources = [

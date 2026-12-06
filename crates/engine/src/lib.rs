@@ -13,6 +13,7 @@ pub mod measure;
 pub mod ops;
 pub mod planner;
 pub mod profile;
+pub mod reboot;
 pub mod run;
 pub mod scan;
 pub mod state;

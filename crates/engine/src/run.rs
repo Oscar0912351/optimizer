@@ -36,6 +36,45 @@ pub struct Run {
     /// Undo is written into the run it undoes (05 §12).
     #[serde(default)]
     pub undo: Vec<UndoRecord>,
+    /// When the run was read again after the restart it waited for
+    /// (05 §8.3).
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub confirmed_at: Option<OffsetDateTime>,
+    /// The one-time task that opens the app after the restart (05 §8.2).
+    #[serde(default)]
+    pub reopen: Option<Reopen>,
+}
+
+/// The one-time task after a restart (B31, 05 §8.2) and why there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reopen {
+    pub state: ReopenState,
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    /// The task deletes itself then, whether it ran or not.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub expires_at: Option<OffsetDateTime>,
+    /// For logs and support.
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReopenState {
+    /// The task waits for the user's next sign-in.
+    Scheduled,
+    /// The user turned it off before restarting.
+    TurnedOff,
+    /// Ordinary users can change the app's file, so the task would start
+    /// their file elevated. Not created.
+    UnsafeLocation,
+    /// UAC was approved with another account than the signed-in user's. The
+    /// task cannot start elevated for that user. Not created.
+    OtherAccount,
+    /// Windows refused to create or remove the task.
+    Failed,
+    /// Removed after the restart, or because the run was undone.
+    Removed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,7 +144,12 @@ pub enum ItemStatus {
     FailedNotRestored,
     Skipped(SkipCause),
     Cancelled,
+    /// Stood as written after applying, but something else changed it back
+    /// (05 §8.3). What still stands is owned and can be undone.
     Reverted,
+    /// Still written after the restart, but the scan shows it does not work,
+    /// for example VBS still runs (05 §7.2, `effective_when`).
+    NotEffective,
 }
 
 impl ItemStatus {
@@ -117,6 +161,16 @@ impl ItemStatus {
                 | ItemStatus::PendingReboot
                 | ItemStatus::PendingSignOut
                 | ItemStatus::InProgress
+                | ItemStatus::Reverted
+                | ItemStatus::NotEffective
+        )
+    }
+
+    /// Written, but not yet confirmed to work (05 §7.2).
+    pub fn is_pending(&self) -> bool {
+        matches!(
+            self,
+            ItemStatus::PendingReboot | ItemStatus::PendingSignOut | ItemStatus::InProgress
         )
     }
 }
@@ -233,6 +287,8 @@ pub struct RunSummary {
     pub pending: u32,
     pub failed: u32,
     pub skipped: u32,
+    pub reverted: u32,
+    pub not_effective: u32,
     pub undone: u32,
     pub restore_point: Option<RestoreOutcome>,
 }
@@ -247,14 +303,11 @@ impl Run {
             started_at: self.started_at,
             state: self.state,
             applied: count(|s| *s == ItemStatus::Applied),
-            pending: count(|s| {
-                matches!(
-                    s,
-                    ItemStatus::PendingReboot | ItemStatus::PendingSignOut | ItemStatus::InProgress
-                )
-            }),
+            pending: count(ItemStatus::is_pending),
             failed: count(|s| matches!(s, ItemStatus::Failed | ItemStatus::FailedNotRestored)),
             skipped: count(|s| matches!(s, ItemStatus::Skipped(_) | ItemStatus::Cancelled)),
+            reverted: count(|s| *s == ItemStatus::Reverted),
+            not_effective: count(|s| *s == ItemStatus::NotEffective),
             undone: self
                 .undo
                 .iter()

@@ -69,6 +69,9 @@ pub enum Rule {
     RemovedReleased,
     /// A candidate in a release build (09 fase 3).
     Candidate,
+    /// `effective_when` on a tweak that needs no restart: its read-back is
+    /// already the confirmation (05 §7.2).
+    EffectWithoutRestart,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,6 +238,12 @@ fn check_tweak(tweak: &Tweak, build: Build, errors: &mut Vec<CatalogError>) {
                 format!("optimized may only cost power, not {cost:?}"),
             );
         }
+    }
+    if tweak.effective_when.is_some() && tweak.reboot != super::Reboot::Required {
+        fail(
+            Rule::EffectWithoutRestart,
+            "effective_when is only for tweaks that need a restart".into(),
+        );
     }
     if tweak.ops.is_empty() {
         fail(

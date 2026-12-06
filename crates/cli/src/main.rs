@@ -13,6 +13,8 @@ use ossi_engine::catalog::Catalog;
 use ossi_engine::measure::{self, Cancel, Comparison, Measurement, Phase};
 use ossi_engine::ops::{SystemOps, SystemReader, WindowsRestorePoints};
 use ossi_engine::planner::{self, PlanKind, Preferences};
+use ossi_engine::reboot::{self, WindowsMachine, WindowsReopener};
+use ossi_engine::run::{Run, RunState};
 use ossi_engine::scan::{self, ScanResult};
 use ossi_engine::store::Store;
 use ossi_engine::ComScope;
@@ -74,6 +76,42 @@ enum Command {
         /// Confirm the write. Without it only `--dry-run` runs.
         #[arg(long)]
         yes: bool,
+        /// Measure for 30 seconds before applying and again 10 seconds
+        /// after (06 §4.1, §4.2). After a restart, `resume` measures.
+        #[arg(long, conflicts_with = "dry_run")]
+        measure: bool,
+        /// Do not open the app once after the restart (B31).
+        #[arg(long, conflicts_with = "dry_run")]
+        no_reopen: bool,
+        #[arg(long)]
+        compact: bool,
+    },
+    /// Confirm a run after the restart or sign-out it waited for (05 §8.3),
+    /// then take the after measurement once Windows has run for 5 minutes
+    /// (06 §4.3). The one-time task starts this. Needs elevation.
+    Resume {
+        /// The run (see `history`). Without it, the newest run that waits.
+        run: Option<String>,
+        /// Confirm only; do not wait for the after measurement.
+        #[arg(long)]
+        no_measure: bool,
+        #[arg(long)]
+        compact: bool,
+    },
+    /// Restart Windows now without forcing programs to close (05 §8.1).
+    /// Needs `--yes`.
+    Restart {
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Turn the one-time task after the restart on or off for the run that
+    /// waits for a restart (B31). Needs elevation.
+    Reopen {
+        run: String,
+        #[arg(long, conflicts_with = "on", required_unless_present = "on")]
+        off: bool,
+        #[arg(long)]
+        on: bool,
         #[arg(long)]
         compact: bool,
     },
@@ -315,12 +353,15 @@ fn fail(message: impl std::fmt::Display, error: &impl serde::Serialize, compact:
     ExitCode::from(2)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_apply(
     plan: PlanArg,
     exclude: Vec<String>,
     dry_run: bool,
     scan_file: Option<&Path>,
     yes: bool,
+    measure: bool,
+    no_reopen: bool,
     compact: bool,
 ) -> ExitCode {
     if !dry_run && !yes {
@@ -374,6 +415,14 @@ fn run_apply(
         Ok(store) => store,
         Err(error) => return fail(&error, &error, compact),
     };
+    let before = if measure {
+        match take_measurement(Phase::Before, None) {
+            Ok(before) => Some(before),
+            Err(code) => return code,
+        }
+    } else {
+        None
+    };
     let mut sys = SystemOps::new(&result.profile);
     let outcome = apply::apply(
         &store,
@@ -391,11 +440,217 @@ fn run_apply(
             );
         },
     );
-    match outcome {
-        Ok(run) => {
-            eprintln!("apply: run {} is {:?}", run.id, run.state);
-            print_json(&run, compact)
+    let run = match outcome {
+        Ok(run) => run,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    eprintln!("apply: run {} is {:?}", run.id, run.state);
+    if let Some(before) = before {
+        if let Err(error) = apply::record_measurement(&store, &run.id, before) {
+            return fail(&error, &error, compact);
         }
+    }
+    match run.state {
+        RunState::PendingReboot => {
+            match reboot::set_reopen(&store, &mut reopener(), &run.id, !no_reopen) {
+                Ok(reopen) => eprintln!(
+                    "apply: restart Windows to finish (`ossi-opt restart --yes`); after the restart: {:?}",
+                    reopen.state
+                ),
+                Err(error) => return fail(&error, &error, compact),
+            }
+        }
+        _ if measure => {
+            // 06 §4.2: stopped services and processes are gone after 10 s.
+            std::thread::sleep(std::time::Duration::from_secs(10));
+            let after = match take_measurement(Phase::After, None) {
+                Ok(after) => after,
+                Err(code) => return code,
+            };
+            if let Err(error) = apply::record_measurement(&store, &run.id, after) {
+                return fail(&error, &error, compact);
+            }
+        }
+        _ => {}
+    }
+    print_run(&store, &run.id, compact)
+}
+
+/// The task starts `ossi-opt resume <run>` (05 §8.2).
+fn reopener() -> WindowsReopener {
+    WindowsReopener::new(|run| format!("resume {run}"))
+}
+
+/// A run as stored, with the comparison when both measurements exist.
+fn print_run(store: &Store, id: &str, compact: bool) -> ExitCode {
+    #[derive(serde::Serialize)]
+    struct Report<'a> {
+        run: &'a Run,
+        comparisons: Option<Vec<Comparison>>,
+    }
+    match store.run(id) {
+        Ok(Some(run)) => {
+            let comparisons = match (&run.measurements.before, &run.measurements.after) {
+                (Some(before), Some(after)) => Some(measure::compare(before, after)),
+                _ => None,
+            };
+            print_json(
+                &Report {
+                    run: &run,
+                    comparisons,
+                },
+                compact,
+            )
+        }
+        Ok(None) => {
+            eprintln!("[error] there is no run {id}");
+            ExitCode::from(2)
+        }
+        Err(error) => fail(&error, &error, compact),
+    }
+}
+
+fn take_measurement(
+    phase: Phase,
+    boot_since: Option<OffsetDateTime>,
+) -> Result<Measurement, ExitCode> {
+    measure::measure(phase, boot_since, &Cancel::new(), |progress| {
+        if progress.remaining_s % 10 == 0 {
+            eprintln!(
+                "measure: {:?}, {} s left",
+                progress.step, progress.remaining_s
+            );
+        }
+    })
+    .map_err(|error| {
+        eprintln!("[error] {error}");
+        ExitCode::from(2)
+    })
+}
+
+fn run_resume(run: Option<&str>, no_measure: bool, compact: bool) -> ExitCode {
+    let catalog = match embedded_catalog() {
+        Ok(catalog) => catalog,
+        Err(code) => return code,
+    };
+    let _com = ComScope::enter();
+    let store = match Store::system() {
+        Ok(store) => store,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    let id = match run {
+        Some(id) => id.to_owned(),
+        None => match reboot::waiting(&store) {
+            Ok(Some(run)) => run.id,
+            Ok(None) => {
+                eprintln!("resume: no run waits for a restart, a sign-out or Windows");
+                return print_json(&Option::<Run>::None, compact);
+            }
+            Err(error) => return fail(&error, &error, compact),
+        },
+    };
+    let result = match run_scan(&catalog, compact) {
+        Ok(result) => result,
+        Err(code) => return code,
+    };
+    let mut sys = SystemOps::new(&result.profile);
+    let confirmation = match reboot::confirm(
+        &store,
+        &catalog,
+        &mut sys,
+        &mut WindowsMachine,
+        &result.profile,
+        &id,
+    ) {
+        Ok(confirmation) => confirmation,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    for change in &confirmation.changes {
+        eprintln!(
+            "resume: {} {:?} -> {:?}",
+            change.tweak, change.from, change.to
+        );
+    }
+    match &confirmation.restart {
+        reboot::Restart::Done => {}
+        reboot::Restart::NotFull => eprintln!(
+            "resume: Windows was shut down, not restarted; fast startup does not finish the changes. Restart instead."
+        ),
+        other => eprintln!("resume: waiting for a restart ({other:?})"),
+    }
+    if let Err(error) = reboot::tidy(&store, &mut reopener()) {
+        return fail(&error, &error, compact);
+    }
+    let run = confirmation.run;
+    if !no_measure && run.confirmed_at.is_some() {
+        let since = run.finished_at;
+        let after = match run.measurements.after.clone() {
+            Some(mut after) if measure::boot_missing(&after) => {
+                measure::refresh_boot(&mut after, since);
+                (!measure::boot_missing(&after)).then_some(after)
+            }
+            Some(_) => None,
+            None => {
+                wait_until_settled();
+                match take_measurement(Phase::After, since) {
+                    Ok(after) => Some(after),
+                    Err(code) => return code,
+                }
+            }
+        };
+        if let Some(after) = after {
+            if let Err(error) = apply::record_measurement(&store, &run.id, after) {
+                return fail(&error, &error, compact);
+            }
+        }
+    }
+    print_run(&store, &run.id, compact)
+}
+
+/// 06 §4.3: the after measurement following a restart starts once Windows
+/// has run for 5 minutes, and says how long is left.
+fn wait_until_settled() {
+    loop {
+        let uptime = match measure::uptime_s() {
+            Ok(uptime) => uptime,
+            Err(reason) => {
+                eprintln!("resume: the time since the start is unknown ({reason}); measuring now");
+                return;
+            }
+        };
+        let Some(left) = measure::SETTLED_UPTIME_S
+            .checked_sub(uptime)
+            .filter(|&s| s > 0)
+        else {
+            return;
+        };
+        eprintln!("resume: measuring in {left} s, once Windows has run for 5 minutes");
+        std::thread::sleep(std::time::Duration::from_secs(left.min(30)));
+    }
+}
+
+fn run_restart(yes: bool) -> ExitCode {
+    if !yes {
+        eprintln!("[error] restart restarts Windows now; add --yes to confirm");
+        return ExitCode::from(2);
+    }
+    match reboot::restart_now() {
+        Ok(()) => {
+            eprintln!("restart: Windows is restarting");
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error, &error, false),
+    }
+}
+
+fn run_reopen(run: &str, on: bool, compact: bool) -> ExitCode {
+    let _com = ComScope::enter();
+    let store = match Store::system() {
+        Ok(store) => store,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    match reboot::set_reopen(&store, &mut reopener(), run, on) {
+        Ok(reopen) => print_json(&reopen, compact),
         Err(error) => fail(&error, &error, compact),
     }
 }
@@ -432,10 +687,14 @@ fn run_undo(
         }
         None => apply::undo_all(&store, &catalog, &mut sys),
     };
-    match report {
-        Ok(report) => print_json(&report, compact),
-        Err(error) => fail(&error, &error, compact),
+    let report = match report {
+        Ok(report) => report,
+        Err(error) => return fail(&error, &error, compact),
+    };
+    if let Err(error) = reboot::tidy(&store, &mut reopener()) {
+        return fail(&error, &error, compact);
     }
+    print_json(&report, compact)
 }
 
 fn run_history(run: Option<&str>, compact: bool) -> ExitCode {
@@ -538,8 +797,31 @@ fn main() -> ExitCode {
             dry_run,
             scan,
             yes,
+            measure,
+            no_reopen,
             compact,
-        } => run_apply(plan, exclude, dry_run, scan.as_deref(), yes, compact),
+        } => run_apply(
+            plan,
+            exclude,
+            dry_run,
+            scan.as_deref(),
+            yes,
+            measure,
+            no_reopen,
+            compact,
+        ),
+        Command::Resume {
+            run,
+            no_measure,
+            compact,
+        } => run_resume(run.as_deref(), no_measure, compact),
+        Command::Restart { yes } => run_restart(yes),
+        Command::Reopen {
+            run,
+            off: _,
+            on,
+            compact,
+        } => run_reopen(&run, on, compact),
         Command::Undo {
             run,
             only,

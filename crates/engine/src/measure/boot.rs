@@ -92,10 +92,10 @@ fn kind_of(boot_type: u32) -> ProbeResult<BootKind> {
     }
 }
 
-type KernelBoot = (OffsetDateTime, Option<u32>);
+pub(crate) type KernelBoot = (OffsetDateTime, Option<u32>);
 
 /// Kernel-Boot 27 events, newest first: when, and the raw boot type.
-fn kernel_boots() -> ProbeResult<Vec<KernelBoot>> {
+pub(crate) fn kernel_boots() -> ProbeResult<Vec<KernelBoot>> {
     let mut boots = Vec::new();
     eventlog::query(
         "System",

@@ -18,7 +18,7 @@ use crate::state::tweak_states;
 
 const SOURCE: &str = r#"sources = ["https://learn.microsoft.com/"]"#;
 
-fn tweak(id: &str, tier: &str, extra: &str, ops: &[&str]) -> String {
+pub(crate) fn tweak(id: &str, tier: &str, extra: &str, ops: &[&str]) -> String {
     let mut text = format!(
         "[[tweak]]\nid = \"{id}\"\ntier = \"{tier}\"\ngroup = \"performance\"\nevidence = \"A\"\neffect = \"documented\"\nlifecycle = \"candidate\"\n{SOURCE}\n{extra}\n"
     );
@@ -34,13 +34,13 @@ fn tweak(id: &str, tier: &str, extra: &str, ops: &[&str]) -> String {
     text
 }
 
-fn reg(name: &str) -> String {
+pub(crate) fn reg(name: &str) -> String {
     format!("type = \"registry_value\"\nhive = \"machine\"\nkey = \"Test/Key\"\nname = \"{name}\"\nvalue = {{ dword = 1 }}")
 }
 
 /// `test.a` (one value), `test.b` (two values), `test.c` (requires `test.b`,
 /// needs a restart) and `test.app` (removes a package).
-fn catalog() -> Catalog {
+pub(crate) fn catalog() -> Catalog {
     let text = [
         tweak("test.a", "optimized", "", &[&reg("A")]),
         tweak("test.b", "optimized", "", &[&reg("B1"), &reg("B2")]),
@@ -62,17 +62,17 @@ fn catalog() -> Catalog {
 }
 
 #[derive(Default)]
-struct Fake {
-    values: BTreeMap<String, OpValue>,
-    fail_write: BTreeSet<String>,
-    fail_restore: BTreeSet<String>,
-    written_back: BTreeSet<String>,
+pub(crate) struct Fake {
+    pub(crate) values: BTreeMap<String, OpValue>,
+    pub(crate) fail_write: BTreeSet<String>,
+    pub(crate) fail_restore: BTreeSet<String>,
+    pub(crate) written_back: BTreeSet<String>,
     /// "Kill the process" when this write (1-based) starts.
-    die_on_write: Option<usize>,
+    pub(crate) die_on_write: Option<usize>,
     /// "Kill the process" at the first read after this many writes.
-    die_on_read_after: Option<usize>,
-    not_elevated: bool,
-    writes: Vec<String>,
+    pub(crate) die_on_read_after: Option<usize>,
+    pub(crate) not_elevated: bool,
+    pub(crate) writes: Vec<String>,
 }
 
 fn key_of(target: &Target) -> String {
@@ -93,7 +93,7 @@ impl Fake {
         fake
     }
 
-    fn value(&self, name: &str) -> OpValue {
+    pub(crate) fn value(&self, name: &str) -> OpValue {
         self.values.get(name).cloned().unwrap_or(OpValue::Absent)
     }
 
@@ -185,7 +185,7 @@ impl OpSystem for Fake {
 }
 
 #[derive(Default)]
-struct Points {
+pub(crate) struct Points {
     begun: Vec<String>,
     ended: u32,
 }
@@ -207,9 +207,9 @@ impl RestorePoints for Points {
     }
 }
 
-struct TempStore {
-    path: PathBuf,
-    store: Store,
+pub(crate) struct TempStore {
+    pub(crate) path: PathBuf,
+    pub(crate) store: Store,
 }
 
 impl Drop for TempStore {
@@ -218,7 +218,7 @@ impl Drop for TempStore {
     }
 }
 
-fn temp_store() -> TempStore {
+pub(crate) fn temp_store() -> TempStore {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let path = std::env::temp_dir().join(format!(
         "ossi-apply-test-{}-{}",
@@ -232,11 +232,11 @@ fn temp_store() -> TempStore {
     }
 }
 
-fn profile() -> SystemProfile {
+pub(crate) fn profile() -> SystemProfile {
     serde_json::from_str(include_str!("../../tests/profiles/amd_desktop.json")).unwrap()
 }
 
-fn scan(catalog: &Catalog, fake: &mut Fake) -> ScanResult {
+pub(crate) fn scan(catalog: &Catalog, fake: &mut Fake) -> ScanResult {
     let profile = profile();
     ScanResult {
         scan_id: "test".into(),
@@ -247,7 +247,7 @@ fn scan(catalog: &Catalog, fake: &mut Fake) -> ScanResult {
     }
 }
 
-fn run_plan(
+pub(crate) fn run_plan(
     temp: &TempStore,
     catalog: &Catalog,
     fake: &mut Fake,
@@ -269,7 +269,7 @@ fn run_plan(
     )
 }
 
-fn status(run: &Run, tweak: &str) -> ItemStatus {
+pub(crate) fn status(run: &Run, tweak: &str) -> ItemStatus {
     run.items
         .iter()
         .find(|i| i.tweak == tweak)
@@ -277,7 +277,7 @@ fn status(run: &Run, tweak: &str) -> ItemStatus {
         .expect("tweak in run")
 }
 
-fn stored(temp: &TempStore, id: &str) -> Run {
+pub(crate) fn stored(temp: &TempStore, id: &str) -> Run {
     temp.store.run(id).unwrap().expect("run on disk")
 }
 

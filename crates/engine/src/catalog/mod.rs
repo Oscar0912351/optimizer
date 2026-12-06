@@ -134,6 +134,9 @@ pub struct Tweak {
     pub effect: Effect,
     pub applies_when: Option<Condition>,
     pub blocked_when: Option<Blocked>,
+    /// How a fresh scan after the restart shows that the change works, not
+    /// only that it is written (05 §7.2, §8.3). Only with a restart.
+    pub effective_when: Option<Condition>,
     pub requires: Vec<String>,
     pub replaces: Vec<String>,
     pub reboot: Reboot,
@@ -175,6 +178,7 @@ struct RawTweak {
     effect: Effect,
     applies_when: Option<String>,
     blocked_when: Option<RawBlocked>,
+    effective_when: Option<String>,
     #[serde(default)]
     requires: Vec<String>,
     #[serde(default)]
@@ -231,26 +235,30 @@ impl Catalog {
                         })
                     })
                     .transpose();
-                match (applies_when, blocked_when) {
-                    (Ok(applies_when), Ok(blocked_when)) => tweaks.push(Tweak {
-                        id: raw.id,
-                        area: (*area).to_owned(),
-                        tier: raw.tier,
-                        group: raw.group,
-                        costs: raw.costs,
-                        evidence: raw.evidence,
-                        test: raw.test,
-                        effect: raw.effect,
-                        applies_when,
-                        blocked_when,
-                        requires: raw.requires,
-                        replaces: raw.replaces,
-                        reboot: raw.reboot,
-                        lifecycle: raw.lifecycle,
-                        sources: raw.sources,
-                        ops: raw.op,
-                    }),
-                    (a, b) => errors.extend(a.err().into_iter().chain(b.err())),
+                let effective_when = raw.effective_when.as_deref().map(condition).transpose();
+                match (applies_when, blocked_when, effective_when) {
+                    (Ok(applies_when), Ok(blocked_when), Ok(effective_when)) => {
+                        tweaks.push(Tweak {
+                            id: raw.id,
+                            area: (*area).to_owned(),
+                            tier: raw.tier,
+                            group: raw.group,
+                            costs: raw.costs,
+                            evidence: raw.evidence,
+                            test: raw.test,
+                            effect: raw.effect,
+                            applies_when,
+                            blocked_when,
+                            effective_when,
+                            requires: raw.requires,
+                            replaces: raw.replaces,
+                            reboot: raw.reboot,
+                            lifecycle: raw.lifecycle,
+                            sources: raw.sources,
+                            ops: raw.op,
+                        })
+                    }
+                    (a, b, c) => errors.extend(a.err().into_iter().chain(b.err()).chain(c.err())),
                 }
             }
         }

@@ -33,7 +33,7 @@ pub struct UndoItem {
 }
 
 /// No restore points while undoing; recovery only closes interrupted runs.
-struct NoPoints;
+pub(crate) struct NoPoints;
 
 impl RestorePoints for NoPoints {
     fn begin(&mut self, _description: &str) -> crate::run::RestorePoint {
@@ -147,7 +147,10 @@ fn undo_item(
 }
 
 /// The owned snapshot operations of one item, by item.
-fn owned_by_item(owners: &BTreeMap<String, Owner>, run: usize) -> BTreeMap<usize, Vec<usize>> {
+pub(crate) fn owned_by_item(
+    owners: &BTreeMap<String, Owner>,
+    run: usize,
+) -> BTreeMap<usize, Vec<usize>> {
     let mut items: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for owner in owners.values().filter(|o| o.run == run) {
         items.entry(owner.item).or_default().push(owner.op);

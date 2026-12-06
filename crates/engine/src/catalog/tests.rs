@@ -174,6 +174,16 @@ fn a_condition_over_a_missing_field_fails() {
 }
 
 #[test]
+fn an_effect_check_needs_a_restart() {
+    let mut bad = t("background.bad");
+    bad.extra = "effective_when = \"not security.memory_integrity_running\"".into();
+    assert_eq!(check(&[bad]), vec![Rule::EffectWithoutRestart]);
+    let mut bad = t("background.bad");
+    bad.extra = "effective_when = \"cpu.turbo_boost\"".into();
+    assert_eq!(check(&[bad]), vec![Rule::UnknownField]);
+}
+
+#[test]
 fn a_tweak_without_a_source_fails() {
     let mut bad = t("background.bad");
     bad.sources = "[]";
