@@ -9,7 +9,7 @@ costs = []
 evidence = "A"
 effect = "documented"
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://blogs.windows.com/windowsexperience/2017/05/01/windows-10-tip-get-power-windows-10-pc-game-mode/",
     "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
@@ -32,7 +32,7 @@ costs = []
 evidence = "A"
 effect = "documented"
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11",
     "https://learn.microsoft.com/en-us/answers/questions/3996584/hdr-video-streaming-keeps-turning-on-at-restart",
@@ -51,11 +51,13 @@ id = "gaming.hags.on"
 tier = "optimized"
 group = "performance"
 costs = []
-evidence = "B"
+evidence = "A"
 effect = "documented"
-applies_when = "any(gpus, hags_supported) and not environment.virtual_machine"
+# Only where NVIDIA requires it for DLSS Frame Generation. Elsewhere the
+# tests disagree, some show lower frame rates (plan/research, 03 §6).
+applies_when = "any(gpus, hags_supported and frame_generation) and not environment.virtual_machine"
 reboot = "required"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://devblogs.microsoft.com/directx/hardware-accelerated-gpu-scheduling/",
     "https://developer.nvidia.com/rtx/streamline/get-started",
@@ -73,17 +75,22 @@ id = "gaming.background-recording.off"
 tier = "allin"
 group = "performance"
 costs = ["feature"]
-evidence = "B"
+evidence = "A"
 effect = "documented"
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
-    "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement",
+    "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/adjust-capture-settings-windows-10",
+    "https://news.xbox.com/en-us/2016/10/14/tips-on-windows-10-and-game-dvr-optimization/",
+    "https://www.elevenforum.com/t/enable-or-disable-record-what-happened-for-gaming-captures-in-windows-11.17900/",
 ]
 
+# "Record what happened" in Settings > Gaming > Captures. Off by default
+# (Xbox support), so it is only offered where the user turned it on.
 [[tweak.op]]
 type = "registry_value"
-hive = "machine"
-key = 'SOFTWARE\Policies\Microsoft\Windows\GameDVR'
-name = "AllowGameDVR"
+hive = "user"
+key = 'Software\Microsoft\Windows\CurrentVersion\GameDVR'
+name = "HistoricalCaptureEnabled"
 value = { dword = 0 }
+default = { dword = 0 }

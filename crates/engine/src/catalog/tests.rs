@@ -80,8 +80,8 @@ fn the_embedded_catalogue_keeps_every_rule() {
         )
     });
     assert_eq!(catalog.version, VERSION);
-    // Every candidate from 03 §4 and §5 that has an operation type in
-    // phase 4 (see DECISIONS, fase 3).
+    // Every tweak locked in fase 6 (03 §4 and §5; the rejected ones are in
+    // 03 §6).
     for id in [
         "power.mode.best-performance",
         "power.plan.performance",
@@ -91,17 +91,14 @@ fn the_embedded_catalogue_keeps_every_rule() {
         "gaming.background-recording.off",
         "background.edge.startup-boost.off",
         "background.edge.background-mode.off",
-        "background.delivery-optimization.no-peering",
         "background.widgets.off",
         "background.startup-apps",
         "background.store-apps.off",
-        "background.diagnostic-data.required",
         "background.defender-scan.low-priority",
         "network.eee.off",
         "network.interrupt-moderation.off",
         "security.memory-integrity.off",
         "security.vmp.off",
-        "security.cpu-mitigations.off",
         "security.bitlocker.off",
         "security.defender-realtime.off",
         "apps.remove.clipchamp",
@@ -124,11 +121,13 @@ fn the_embedded_catalogue_keeps_every_rule() {
     ] {
         assert!(catalog.get(id).is_some(), "{id} is missing");
     }
-    assert_eq!(catalog.tweaks.len(), 38);
+    assert_eq!(catalog.tweaks.len(), 35);
     assert!(catalog
         .tweaks
         .iter()
-        .all(|t| t.lifecycle == Lifecycle::Candidate));
+        .all(|t| t.lifecycle == Lifecycle::Active));
+    // 09 fase 6 DoD: a release build keeps every rule.
+    assert!(validate(&catalog, &Released::default(), Build::Release).is_ok());
 }
 
 #[test]

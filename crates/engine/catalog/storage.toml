@@ -9,7 +9,7 @@ evidence = "A"
 effect = "documented"
 applies_when = 'any(storage.disks, is_system and media == "ssd")'
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = ["https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-behavior"]
 
 [[tweak.op]]
@@ -26,7 +26,7 @@ costs = []
 evidence = "A"
 effect = "documented"
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/defragment-optimize-your-data-drives-in-windows",
 ]

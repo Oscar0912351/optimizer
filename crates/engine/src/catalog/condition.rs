@@ -488,7 +488,40 @@ impl Context {
         if let Some(cpu) = value.get_mut("cpu").and_then(Value::as_object_mut) {
             cpu.insert("x3d_dual_ccd".to_owned(), x3d);
         }
+        if let (crate::profile::Probe::Known(gpus), Some(values)) = (
+            &profile.gpus,
+            value
+                .pointer_mut("/gpus/known")
+                .and_then(Value::as_array_mut),
+        ) {
+            for (gpu, entry) in gpus.iter().zip(values.iter_mut()) {
+                let fg = serde_json::to_value(frame_generation(gpu)).unwrap_or(Value::Null);
+                if let Some(entry) = entry.as_object_mut() {
+                    entry.insert("frame_generation".to_owned(), fg);
+                }
+            }
+        }
         Self(value)
+    }
+}
+
+/// NVIDIA GeForce RTX 40 and newer can use DLSS Frame Generation, which
+/// needs hardware-accelerated GPU scheduling (03 §4.2, kilde 31).
+fn frame_generation(gpu: &crate::profile::GpuInfo) -> crate::profile::Probe<bool> {
+    use crate::profile::{GpuVendor, Probe};
+    if gpu.vendor != GpuVendor::Nvidia {
+        return Probe::Known(false);
+    }
+    match &gpu.name {
+        Probe::Known(name) => {
+            let model = name
+                .split_once("RTX ")
+                .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next())
+                .and_then(|digits| (digits.len() == 4).then(|| digits.parse::<u32>().ok()))
+                .flatten();
+            Probe::Known(name.contains("GeForce") && model.is_some_and(|m| m >= 4000))
+        }
+        Probe::Unknown(reason) => Probe::Unknown(reason.clone()),
     }
 }
 
@@ -516,6 +549,45 @@ mod tests {
 
     fn eval_on(source: &str, profile: Value) -> Truth {
         Condition::parse(source).unwrap().eval(&Context(profile))
+    }
+
+    #[test]
+    fn frame_generation_is_geforce_rtx_40_and_newer() {
+        use crate::profile::{GpuInfo, GpuVendor, Probe};
+        let gpu = |vendor, name: &str| GpuInfo {
+            vendor,
+            name: Probe::Known(name.to_owned()),
+            kind: Probe::Unknown(UnknownReason::NotSupported),
+            dedicated_memory_bytes: Probe::Unknown(UnknownReason::NotSupported),
+            driver_version: Probe::Unknown(UnknownReason::NotSupported),
+            driver_date: Probe::Unknown(UnknownReason::NotSupported),
+            hags_supported: Probe::Known(true),
+        };
+        for (vendor, name, expected) in [
+            (GpuVendor::Nvidia, "NVIDIA GeForce RTX 4070", true),
+            (
+                GpuVendor::Nvidia,
+                "NVIDIA GeForce RTX 4060 Laptop GPU",
+                true,
+            ),
+            (GpuVendor::Nvidia, "NVIDIA GeForce RTX 5090", true),
+            (GpuVendor::Nvidia, "NVIDIA GeForce RTX 3080 Ti", false),
+            (GpuVendor::Nvidia, "NVIDIA GeForce GTX 1660 SUPER", false),
+            (GpuVendor::Nvidia, "NVIDIA RTX 4000 Ada Generation", false),
+            (GpuVendor::Amd, "AMD Radeon RX 9070 XT", false),
+        ] {
+            assert_eq!(
+                frame_generation(&gpu(vendor, name)),
+                Probe::Known(expected),
+                "{name}"
+            );
+        }
+        let mut unknown = gpu(GpuVendor::Nvidia, "");
+        unknown.name = Probe::Unknown(UnknownReason::NeedsElevation);
+        assert_eq!(
+            frame_generation(&unknown),
+            Probe::Unknown(UnknownReason::NeedsElevation)
+        );
     }
 
     #[test]

@@ -47,6 +47,8 @@ const GPU: &[Field] = &[
     ("kind", Kind::Text(&["integrated", "discrete"])),
     ("dedicated_memory_bytes", Kind::Number),
     ("hags_supported", Kind::Bool),
+    // Derived from the name when a condition is evaluated (03 §4.2).
+    ("frame_generation", Kind::Bool),
 ];
 
 const DISPLAY: &[Field] = &[("internal", Kind::Bool), ("max_refresh_hz", Kind::Number)];

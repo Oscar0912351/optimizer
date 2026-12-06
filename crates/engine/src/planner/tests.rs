@@ -139,6 +139,11 @@ fn x3d_with_two_chiplets_keeps_balanced_and_the_power_mode() {
         Some(&SkipReason::NotApplicable)
     );
     assert!(item(&plans.all_in, "power.mode.best-performance").is_some());
+    // A Radeon supports HAGS but has no DLSS Frame Generation (03 §4.2).
+    assert_eq!(
+        reason(&plans.optimized, "gaming.hags.on"),
+        Some(&SkipReason::NotApplicable)
+    );
 }
 
 #[test]

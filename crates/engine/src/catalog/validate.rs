@@ -216,7 +216,7 @@ fn check_tweak(tweak: &Tweak, build: Build, errors: &mut Vec<CatalogError>) {
     if tweak.evidence == Evidence::B && tweak.lifecycle != Lifecycle::Candidate && !tested {
         fail(
             Rule::UntestedB,
-            format!("level B needs our own test in `{test}`"),
+            format!("level B needs its research in `{test}`"),
         );
     }
     if build == Build::Release && tweak.lifecycle == Lifecycle::Candidate {

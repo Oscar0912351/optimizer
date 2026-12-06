@@ -8,7 +8,7 @@ costs = ["feature"]
 evidence = "A"
 effect = "documented"
 reboot = "sign_out"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows",
 ]

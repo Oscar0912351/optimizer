@@ -10,7 +10,7 @@ effect = "documented"
 applies_when = 'security.vbs != "off" or security.memory_integrity_running'
 effective_when = 'security.vbs != "running" and not security.memory_integrity_running'
 reboot = "required"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
     "https://learn.microsoft.com/en-us/windows/security/hardware-security/enable-virtualization-based-protection-of-code-integrity",
@@ -38,7 +38,7 @@ costs = ["feature"]
 evidence = "A"
 effect = "documented"
 reboot = "required"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://support.microsoft.com/en-us/windows/options-to-optimize-gaming-performance-in-windows-11-a255f612-2949-4373-a566-ff6f3f474613",
 ]
@@ -49,35 +49,8 @@ name = "VirtualMachinePlatform"
 enabled = false
 
 [[tweak]]
-id = "security.cpu-mitigations.off"
-tier = "allin"
-group = "performance"
-costs = ["security"]
-evidence = "B"
-effect = "documented"
-reboot = "required"
-lifecycle = "candidate"
-sources = [
-    "https://support.microsoft.com/en-us/servicing/os/windows/2019/11/kb4073119-windows-client-guidance-for-it-pros-to-protect-against-silicon-based-microarchitectural-an",
-    "https://www.microsoft.com/en-us/security/blog/2018/01/09/understanding-the-performance-impact-of-spectre-and-meltdown-mitigations-on-windows-systems/",
-]
-
-[[tweak.op]]
-type = "registry_value"
-hive = "machine"
-key = 'SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
-name = "FeatureSettingsOverride"
-value = { dword = 3 }
-
-[[tweak.op]]
-type = "registry_value"
-hive = "machine"
-key = 'SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
-name = "FeatureSettingsOverrideMask"
-value = { dword = 3 }
-
-[[tweak]]
 id = "security.bitlocker.off"
+test = "plan/research/security.bitlocker.off.md"
 tier = "allin"
 group = "performance"
 costs = ["security", "irreversible"]
@@ -85,8 +58,11 @@ evidence = "B"
 effect = "documented"
 applies_when = "not security.system_drive_encryption.hardware"
 reboot = "none"
-lifecycle = "candidate"
-sources = ["https://www.tomshardware.com/news/windows-software-bitlocker-slows-performance"]
+lifecycle = "active"
+sources = [
+    "https://www.tomshardware.com/news/windows-software-bitlocker-slows-performance",
+    "https://techcommunity.microsoft.com/blog/windows-itpro-blog/announcing-hardware-accelerated-bitlocker/4474609",
+]
 
 [[tweak.op]]
 type = "disk_encryption"
@@ -95,6 +71,7 @@ decrypted = true
 
 [[tweak]]
 id = "security.defender-realtime.off"
+test = "plan/research/security.defender-realtime.off.md"
 tier = "allin"
 group = "performance"
 costs = ["security"]
@@ -103,12 +80,13 @@ effect = "documented"
 applies_when = 'security.defender_mode == "Normal" and os.edition != "home"'
 blocked_when = { when = "security.tamper_protection", reason = "tamper_protection" }
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://learn.microsoft.com/en-us/defender-endpoint/tamper-protection-overview",
     "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-microsoftdefenderantivirus",
     "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-defender",
     "https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-performance-issues",
+    "https://av-comparatives.org/tests/performance-test-september-2025/",
 ]
 
 [[tweak.op]]

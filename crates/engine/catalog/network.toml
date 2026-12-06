@@ -10,7 +10,7 @@ evidence = "A"
 effect = "documented"
 applies_when = 'any(network, kind == "wired" and keywords has "*EEE") and not environment.virtual_machine'
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/standardized-inf-keywords-for-power-management",
     "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/31.3/other-power-options/",
@@ -24,6 +24,7 @@ value = "0"
 
 [[tweak]]
 id = "network.interrupt-moderation.off"
+test = "plan/research/network.interrupt-moderation.off.md"
 tier = "allin"
 group = "performance"
 costs = ["power"]
@@ -31,10 +32,12 @@ evidence = "B"
 effect = "documented"
 applies_when = 'any(network, kind == "wired" and keywords has "*InterruptModeration") and not environment.virtual_machine'
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://learn.microsoft.com/en-us/windows-hardware/drivers/network/enumeration-keywords",
     "https://edc.intel.com/content/www/us/en/design/products/ethernet/adapters-and-devices-user-guide/31.3/interrupt-moderation-rate/",
+    "https://djdallmann.github.io/GamingPCSetup/CONTENT/RESEARCH/NETWORK/",
+    "https://forums.blurbusters.com/viewtopic.php?t=9858",
 ]
 
 [[tweak.op]]

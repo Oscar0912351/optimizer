@@ -10,7 +10,7 @@ evidence = "A"
 effect = "documented"
 applies_when = "security.uac.enabled"
 reboot = "none"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
 ]
@@ -31,7 +31,7 @@ costs = []
 evidence = "A"
 effect = "documented"
 reboot = "sign_out"
-lifecycle = "candidate"
+lifecycle = "active"
 sources = [
     "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
 ]
