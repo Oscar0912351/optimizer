@@ -1,4 +1,4 @@
-import type { Edition, OsInfo, Probe, SystemProfile } from "./bindings";
+import type { Edition, MetricId, OpValue, OsInfo, PlanKind, Probe, SystemProfile, Target_Serialize } from "./bindings";
 import { en } from "./i18n/en";
 
 /** The value when the engine knows it. */
@@ -81,4 +81,145 @@ export function hardwareLine(profile: SystemProfile): { cpu?: string; gpu?: stri
     memory: total === undefined ? undefined : memorySize(total),
     memoryKind: kind && kind !== "other" ? `${kind.toUpperCase()}${speed ? `-${speed}` : ""}` : undefined,
   };
+}
+
+const dateTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const clock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const twoDecimals = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = (format: Intl.NumberFormat, value: number) =>
+  `${value > 0 ? "+" : value < 0 ? "−" : ""}${format.format(Math.abs(value))}`;
+
+export function planName(kind: PlanKind): string {
+  return kind === "optimized" ? en.plans.optimized : en.plans.allIn;
+}
+
+/** `Dec 6, 2026, 01:49` */
+export function longDate(iso: string | null): string {
+  const at = iso ? new Date(iso) : null;
+  return at && !Number.isNaN(at.getTime()) ? dateTime.format(at) : en.common.dash;
+}
+
+/** `14:22` */
+export function clockTime(iso: string | null): string {
+  const at = iso ? new Date(iso) : null;
+  return at && !Number.isNaN(at.getTime()) ? clock.format(at) : en.common.dash;
+}
+
+/** `3m 42s`, `9s` */
+export function duration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+/** A metric in its unit (06 §3): %, MB shown as GB, counts and seconds. */
+export function metricValue(id: MetricId, value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return en.common.dash;
+  switch (id) {
+    case "cpu_idle":
+      return `${oneDecimal.format(value)} %`;
+    case "dpc":
+    case "interrupt":
+      return `${twoDecimals.format(value)} %`;
+    case "mem_used":
+      return `${oneDecimal.format(value / 1024)} GB`;
+    case "processes":
+    case "services":
+      return integer.format(value);
+    default:
+      return `${oneDecimal.format(value)} s`;
+  }
+}
+
+/** The difference after − before, signed, in the metric's unit. */
+export function metricChange(id: MetricId, change: number): string {
+  switch (id) {
+    case "cpu_idle":
+      return `${signed(oneDecimal, change)} pp`;
+    case "dpc":
+    case "interrupt":
+      return `${signed(twoDecimals, change)} pp`;
+    case "mem_used":
+      return Math.abs(change) >= 1024 ? `${signed(oneDecimal, change / 1024)} GB` : `${signed(integer, change)} MB`;
+    case "processes":
+    case "services":
+      return signed(integer, change);
+    default:
+      return `${signed(oneDecimal, change)} s`;
+  }
+}
+
+/** A value the engine read or will write, as plain text (07 §5.4 "Now", "After"). */
+export function opValue(target: Target_Serialize, value: OpValue): string {
+  switch (value.kind) {
+    case "absent":
+      return target.type === "app_package" ? en.detail.removed : en.detail.absent;
+    case "bool":
+      return value.value ? en.detail.on : en.detail.off;
+    case "package":
+      return en.detail.installed;
+    case "multi_string":
+      return value.value.join(", ");
+    case "binary":
+      return value.value.map((b) => b.toString(16).padStart(2, "0")).join(" ");
+    default:
+      return String(value.value);
+  }
+}
+
+const HIVES = { machine: "HKLM", user: "HKCU" } as const;
+
+/** Where a change is written, for the details drawer. */
+export function targetPlace(target: Target_Serialize): string {
+  switch (target.type) {
+    case "registry":
+      return `${HIVES[target.hive]}\${target.key} · ${target.name}`;
+    case "registry_field":
+      return `${HIVES[target.hive]}\${target.key} · ${target.name} · ${target.field}`;
+    case "power_mode":
+      return "Power mode (plugged in)";
+    case "active_power_scheme":
+      return "Active power plan";
+    case "device":
+      return `${known(target.adapter) ?? target.instance} · ${target.keyword}`;
+    case "scheduled_task":
+      return target.path;
+    case "volume":
+      return `fsutil · ${target.setting}`;
+    case "defender_preference":
+      return `Defender · ${target.name}`;
+    case "optional_feature":
+      return `Windows feature · ${target.name}`;
+    case "startup_entry":
+      return `Startup · ${target.name}`;
+    case "app_package":
+      return target.family;
+    case "disk_encryption":
+      return "System drive encryption";
+  }
+}
+
+/** `learn.microsoft.com` */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/** The last part of a source's path, so two pages on one site can be told apart. */
+export function pathTail(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? "");
+  } catch {
+    return "";
+  }
 }

@@ -1,8 +1,8 @@
-use ossi_engine::apply::{self, UndoReport};
+use ossi_engine::apply::{self, ApplyUpdate, History, RunReport, UndoReport};
 use ossi_engine::ops::{SystemOps, WindowsRestorePoints};
 use ossi_engine::planner::PlanKind;
 use ossi_engine::reboot;
-use ossi_engine::run::{Run, RunState, RunSummary};
+use ossi_engine::run::{Run, RunState};
 use ossi_engine::scan;
 use ossi_engine::store::Store;
 use ossi_engine::ComScope;
@@ -12,7 +12,7 @@ use tauri_specta::Event;
 use super::reboot::reopener;
 use super::{blocking, logged};
 use crate::error::CommandError;
-use crate::events::ApplyProgressEvent;
+use crate::events::{ApplyProgressEvent, ApplyStartedEvent, MeasureProgressEvent};
 use crate::state::AppState;
 
 /// Applies a plan from the latest scan (05). `excluded` are tweak ids, or
@@ -42,8 +42,14 @@ pub async fn apply(
             kind,
             &excluded,
             &cancel,
-            |progress| {
-                if let Err(error) = ApplyProgressEvent(progress.clone()).emit(app) {
+            |update| {
+                let sent = match update {
+                    ApplyUpdate::Started(run) => ApplyStartedEvent(run.clone()).emit(app),
+                    ApplyUpdate::Progress(progress) => {
+                        ApplyProgressEvent(progress.clone()).emit(app)
+                    }
+                };
+                if let Err(error) = sent {
                     log::warn!("apply: progress could not be sent: {error}");
                 }
             },
@@ -124,13 +130,16 @@ fn undo_with(
     Ok(report)
 }
 
-/// Every run, newest first.
+/// Every run, newest first, and what each still owns (07 §5.8).
 #[tauri::command]
 #[specta::specta]
-pub async fn history(app: AppHandle) -> Result<Vec<RunSummary>, CommandError> {
-    let result = blocking(app, |_, _| match Store::existing()? {
-        Some(store) => Ok(apply::history(&store)?),
-        None => Ok(Vec::new()),
+pub async fn history(app: AppHandle) -> Result<History, CommandError> {
+    let result = blocking(app, |_, state| match Store::existing()? {
+        Some(store) => Ok(apply::overview(&store, &state.catalog)?),
+        None => Ok(History {
+            runs: Vec::new(),
+            owned: Default::default(),
+        }),
     })
     .await;
     logged("history", result)
@@ -146,4 +155,38 @@ pub async fn run(app: AppHandle, id: String) -> Result<Option<Run>, CommandError
     })
     .await;
     logged("run", result)
+}
+
+/// A run with its comparison and what the app still owns (07 §5.7).
+#[tauri::command]
+#[specta::specta]
+pub async fn report(app: AppHandle, run: String) -> Result<Option<RunReport>, CommandError> {
+    let result = blocking(app, move |_, state| match Store::existing()? {
+        Some(store) => Ok(apply::report(&store, &state.catalog, &run)?),
+        None => Ok(None),
+    })
+    .await;
+    logged("report", result)
+}
+
+/// The after measurement of a finished run (06 §4.2, §4.3): waits first,
+/// then measures for 30 seconds with progress on `measure://progress`.
+/// `cancel_measure` skips it ("View report without waiting"). Does nothing
+/// when the run has no before measurement or is measured already.
+#[tauri::command]
+#[specta::specta]
+pub async fn measure_after(app: AppHandle, run: String) -> Result<Option<RunReport>, CommandError> {
+    let result = blocking(app, move |app, state| {
+        let _task = state.begin()?;
+        let store = Store::system()?;
+        let cancel = state.measure_cancel();
+        apply::measure_after(&store, &run, &cancel, |progress| {
+            if let Err(error) = MeasureProgressEvent(progress).emit(app) {
+                log::warn!("measure_after: progress could not be sent: {error}");
+            }
+        })?;
+        Ok(apply::report(&store, &state.catalog, &run)?)
+    })
+    .await;
+    logged("measure_after", result)
 }

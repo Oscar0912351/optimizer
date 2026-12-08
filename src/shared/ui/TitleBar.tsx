@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { en } from "../i18n/en";
+import type { Tab } from "../../app/store";
 import "./TitleBar.css";
 
 type Props = {
   /** Tabs show only once the app may run (07 §2). */
   tabs: boolean;
-  /** History is disabled while applying, and until the History screen exists. */
-  historyDisabled: boolean;
+  tab: Tab;
+  /** No switching while the engine scans, measures or applies (07 §2). */
+  disabled: boolean;
+  onTab: (tab: Tab) => void;
 };
 
 function windowCall(action: () => Promise<void>, what: string) {
   action().catch((error: unknown) => console.error(`window ${what} failed`, error));
 }
 
-export function TitleBar({ tabs, historyDisabled }: Props) {
+export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -42,10 +45,10 @@ export function TitleBar({ tabs, historyDisabled }: Props) {
       </div>
       {tabs && (
         <nav className="tabs" aria-label="Main">
-          <button className="tab" aria-current="page">
+          <button className="tab" aria-current={tab === "optimize" ? "page" : undefined} disabled={disabled} title={en.shortcuts.optimize} onClick={() => onTab("optimize")}>
             {en.app.navOptimize}
           </button>
-          <button className="tab" disabled={historyDisabled}>
+          <button className="tab" aria-current={tab === "history" ? "page" : undefined} disabled={disabled} title={en.shortcuts.history} onClick={() => onTab("history")}>
             {en.app.navHistory}
           </button>
         </nav>

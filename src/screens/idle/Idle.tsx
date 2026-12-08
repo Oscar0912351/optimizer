@@ -9,6 +9,7 @@ type Props = { os: OsInfo; last: RunSummary_Serialize | null };
 /** 07 §5.2 */
 export function Idle({ os, last }: Props) {
   const scanThisPc = useFlow((s) => s.scanThisPc);
+  const openHistoryRun = useFlow((s) => s.openHistoryRun);
   return (
     <main className="screen idle screen-enter">
       <h1 className="disp">
@@ -35,7 +36,13 @@ export function Idle({ os, last }: Props) {
             {windowsName(os)} · {windowsBuild(os)}
           </span>
         )}
-        <span>{en.app.guest}</span>
+        {last ? (
+          <button className="link" onClick={() => void openHistoryRun(last.id)}>
+            {en.recovered.viewReport}
+          </button>
+        ) : (
+          <span>{en.app.guest}</span>
+        )}
       </div>
     </main>
   );

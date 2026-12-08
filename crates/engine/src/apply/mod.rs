@@ -159,7 +159,8 @@ pub fn warnings(profile: &SystemProfile) -> Vec<Warning> {
     warnings
 }
 
-/// Sent after each tweak (01 §6 `apply://progress`).
+/// Sent when a tweak starts (`Writing`) and when it ends (01 §6
+/// `apply://progress`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ApplyProgress {
@@ -169,6 +170,15 @@ pub struct ApplyProgress {
     pub index: u32,
     pub total: u32,
     pub status: ItemStatus,
+}
+
+/// What `apply` reports while it runs.
+#[derive(Debug, Clone, Copy)]
+pub enum ApplyUpdate<'a> {
+    /// The run is saved with every item pending, before the restore point,
+    /// so the UI can show the whole list in the order it is applied.
+    Started(&'a Run),
+    Progress(&'a ApplyProgress),
 }
 
 /// 05 §6: 1 what can be undone, 2 long-running, 3 what cannot be undone.
@@ -543,7 +553,7 @@ pub fn apply(
     kind: PlanKind,
     excluded: &[String],
     cancel: &Cancel,
-    mut on_progress: impl FnMut(&ApplyProgress),
+    mut on_update: impl FnMut(ApplyUpdate<'_>),
 ) -> Result<Run, ApplyError> {
     sys.ensure_writable()?;
     let _lock = store.lock()?;
@@ -601,6 +611,7 @@ pub fn apply(
         reopen: None,
     };
     store.save_run(&run)?;
+    on_update(ApplyUpdate::Started(&run));
     if !run.items.is_empty() {
         let description = match kind {
             PlanKind::Optimized => "OSSI Optimizer - Optimized",
@@ -626,6 +637,13 @@ pub fn apply(
         }) {
             run.items[index].status = ItemStatus::Skipped(SkipCause::RequiresFailed(q.clone()));
         } else {
+            on_update(ApplyUpdate::Progress(&ApplyProgress {
+                run: run.id.clone(),
+                tweak: tweak.id.clone(),
+                index: index as u32 + 1,
+                total,
+                status: ItemStatus::Writing,
+            }));
             stopped = !apply_one(
                 &mut cx,
                 &mut runs,
@@ -637,13 +655,13 @@ pub fn apply(
             )?;
         }
         store.save_run(&run)?;
-        on_progress(&ApplyProgress {
+        on_update(ApplyUpdate::Progress(&ApplyProgress {
             run: run.id.clone(),
             tweak: tweak.id.clone(),
             index: index as u32 + 1,
             total,
             status: run.items[index].status.clone(),
-        });
+        }));
     }
 
     if let (Some(points), Some(point)) = (cx.points.as_deref_mut(), &run.restore_point) {
@@ -877,6 +895,174 @@ pub fn history(store: &Store) -> Result<Vec<RunSummary>, ApplyError> {
     let mut runs: Vec<RunSummary> = store.runs()?.iter().map(Run::summary).collect();
     runs.reverse();
     Ok(runs)
+}
+
+/// What the app still owns in one run (05 §10): the tweaks undo can
+/// restore, and the ones it owns but cannot undo.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Owned {
+    pub undoable: Vec<String>,
+    pub irreversible: Vec<String>,
+}
+
+/// By run id; a run that owns nothing has no entry.
+pub fn owned(runs: &[Run], catalog: &Catalog) -> BTreeMap<String, Owned> {
+    let owners = ownership(runs);
+    let mut all = BTreeMap::new();
+    for (r, run) in runs.iter().enumerate() {
+        let mut owned = Owned::default();
+        for (i, ops) in owned_by_item(&owners, r) {
+            let Some(item) = run.items.get(i) else {
+                continue;
+            };
+            let undoable = match (catalog.get(&item.tweak), &item.snapshot) {
+                (Some(tweak), Some(snapshot)) => ops.iter().all(|&o| {
+                    snapshot
+                        .ops
+                        .get(o)
+                        .and_then(|snap| tweak.ops.get(snap.op))
+                        .is_some_and(|op| !op.is_irreversible())
+                }),
+                _ => false,
+            };
+            if undoable {
+                owned.undoable.push(item.tweak.clone());
+            } else {
+                owned.irreversible.push(item.tweak.clone());
+            }
+        }
+        if !(owned.undoable.is_empty() && owned.irreversible.is_empty()) {
+            all.insert(run.id.clone(), owned);
+        }
+    }
+    all
+}
+
+/// A run for the report screen (07 §5.7).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RunReport {
+    pub run: Run,
+    /// When both measurements exist (06 §8).
+    pub comparisons: Option<Vec<crate::measure::Comparison>>,
+    pub owned: Owned,
+}
+
+pub fn report(store: &Store, catalog: &Catalog, id: &str) -> Result<Option<RunReport>, ApplyError> {
+    let runs = store.runs()?;
+    let mut owned = owned(&runs, catalog);
+    Ok(runs.into_iter().find(|run| run.id == id).map(|run| {
+        let comparisons = match (&run.measurements.before, &run.measurements.after) {
+            (Some(before), Some(after)) => Some(crate::measure::compare(before, after)),
+            _ => None,
+        };
+        RunReport {
+            owned: owned.remove(&run.id).unwrap_or_default(),
+            comparisons,
+            run,
+        }
+    }))
+}
+
+/// Every run, newest first, and what each still owns (07 §5.8).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct History {
+    pub runs: Vec<RunSummary>,
+    pub owned: BTreeMap<String, Owned>,
+}
+
+pub fn overview(store: &Store, catalog: &Catalog) -> Result<History, ApplyError> {
+    let runs = store.runs()?;
+    let owned = owned(&runs, catalog);
+    let mut summaries: Vec<RunSummary> = runs.iter().map(Run::summary).collect();
+    summaries.reverse();
+    Ok(History {
+        runs: summaries,
+        owned,
+    })
+}
+
+/// How a run gets its after measurement (06 §4.2, §4.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum After {
+    /// Nothing to do: no usable before measurement, the run still waits,
+    /// or after is taken.
+    Nothing,
+    /// Taken, but Windows had not yet written the boot after the restart.
+    RefreshBoot { since: Option<OffsetDateTime> },
+    /// Wait, then measure. After a restart, boot times are those of the
+    /// first boot since the run finished.
+    Measure {
+        settle: crate::measure::Settle,
+        since: Option<OffsetDateTime>,
+    },
+}
+
+pub fn after(run: &Run) -> After {
+    let compared = run
+        .measurements
+        .before
+        .as_ref()
+        .is_some_and(|before| before.status != crate::measure::MeasureStatus::Skipped);
+    let waiting =
+        run.state != RunState::Completed || run.items.iter().any(|i| i.status.is_pending());
+    if !compared || waiting {
+        return After::Nothing;
+    }
+    let restarted = run.confirmed_at.is_some();
+    let since = run.finished_at.filter(|_| restarted);
+    match &run.measurements.after {
+        Some(after) if crate::measure::boot_missing(after) && restarted => {
+            After::RefreshBoot { since }
+        }
+        Some(_) => After::Nothing,
+        None if restarted => After::Measure {
+            settle: crate::measure::Settle::Uptime,
+            since,
+        },
+        None => After::Measure {
+            settle: crate::measure::Settle::Seconds(10),
+            since: None,
+        },
+    }
+}
+
+/// Takes the after measurement `after` asks for and saves it in the run
+/// (06 §4.2, §4.3), with progress once a second. Skipping (`cancel`) saves a
+/// skipped measurement, so the report shows `—` and does not ask again.
+pub fn measure_after(
+    store: &Store,
+    run_id: &str,
+    cancel: &Cancel,
+    mut on_progress: impl FnMut(crate::measure::MeasureProgress),
+) -> Result<(), ApplyError> {
+    let run = store.run(run_id)?.ok_or_else(|| ApplyError::UnknownRun {
+        id: run_id.to_owned(),
+    })?;
+    let measurement = match after(&run) {
+        After::Nothing => return Ok(()),
+        After::RefreshBoot { since } => {
+            let Some(mut after) = run.measurements.after else {
+                return Ok(());
+            };
+            crate::measure::refresh_boot(&mut after, since);
+            after
+        }
+        After::Measure { settle, since } => {
+            crate::measure::settle(settle, cancel, &mut on_progress)
+                .and_then(|()| {
+                    crate::measure::measure(Phase::After, since, cancel, &mut on_progress)
+                })
+                .unwrap_or_else(|crate::measure::MeasureError::Cancelled| {
+                    log::info!("measure: the after measurement of {run_id} was skipped");
+                    Measurement::skipped(Phase::After, OffsetDateTime::now_utc())
+                })
+        }
+    };
+    record_measurement(store, run_id, measurement)?;
+    Ok(())
 }
 
 #[cfg(test)]

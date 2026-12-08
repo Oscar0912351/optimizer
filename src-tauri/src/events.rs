@@ -3,6 +3,7 @@
 use ossi_engine::apply::ApplyProgress;
 use ossi_engine::measure::MeasureProgress;
 use ossi_engine::profile::ScanProgress;
+use ossi_engine::run::Run;
 use serde::Serialize;
 use specta::Type;
 use tauri_specta::Event;
@@ -15,6 +16,12 @@ pub struct ScanProgressEvent(pub ScanProgress);
 #[derive(Debug, Clone, Serialize, Type, Event)]
 #[tauri_specta(event_name = "measure://progress")]
 pub struct MeasureProgressEvent(pub MeasureProgress);
+
+/// The run with every item, in the order it is applied, before the restore
+/// point (07 §5.5).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "apply://started")]
+pub struct ApplyStartedEvent(pub Run);
 
 #[derive(Debug, Clone, Serialize, Type, Event)]
 #[tauri_specta(event_name = "apply://progress")]

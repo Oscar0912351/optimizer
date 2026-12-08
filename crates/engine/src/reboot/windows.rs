@@ -11,8 +11,8 @@ use windows::Win32::System::RemoteDesktop::{
     ProcessIdToSessionId, WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfo, WTSINFOW,
 };
 use windows::Win32::System::Shutdown::{
-    InitiateSystemShutdownExW, SHTDN_REASON_FLAG_PLANNED, SHTDN_REASON_MAJOR_APPLICATION,
-    SHTDN_REASON_MINOR_RECONFIG, SHUTDOWN_REASON,
+    ExitWindowsEx, InitiateSystemShutdownExW, EWX_LOGOFF, SHTDN_REASON_FLAG_PLANNED,
+    SHTDN_REASON_MAJOR_APPLICATION, SHTDN_REASON_MINOR_RECONFIG, SHUTDOWN_REASON,
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::GetCurrentProcessId;
@@ -227,6 +227,21 @@ pub fn restart_now() -> Result<(), RestartError> {
         )
     }
     .map_err(|e| error(e.to_string()))
+}
+
+/// Signs the user out of Windows now (05 §8.1) without forcing programs
+/// to close, so they can ask about unsaved work. Only after the user's
+/// click.
+pub fn sign_out_now() -> Result<(), RestartError> {
+    let reason = SHUTDOWN_REASON(
+        SHTDN_REASON_MAJOR_APPLICATION.0
+            | SHTDN_REASON_MINOR_RECONFIG.0
+            | SHTDN_REASON_FLAG_PLANNED.0,
+    );
+    // SAFETY: no pointers; signs out the session of this process.
+    unsafe { ExitWindowsEx(EWX_LOGOFF, reason) }.map_err(|e| RestartError {
+        message: e.to_string(),
+    })
 }
 
 #[cfg(test)]

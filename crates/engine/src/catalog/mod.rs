@@ -206,7 +206,39 @@ fn area_rank(area: &str) -> usize {
     AREAS.iter().position(|a| *a == area).unwrap_or(AREAS.len())
 }
 
+/// What the UI shows about a tweak beside the plan (07 §5.4): never how it
+/// is written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct TweakInfo {
+    pub id: String,
+    pub group: Group,
+    pub costs: Vec<Cost>,
+    pub evidence: Evidence,
+    pub effect: Effect,
+    pub reboot: Reboot,
+    pub requires: Vec<String>,
+    pub sources: Vec<String>,
+}
+
 impl Catalog {
+    /// Every tweak for the UI, in plan order.
+    pub fn info(&self) -> Vec<TweakInfo> {
+        self.tweaks
+            .iter()
+            .map(|t| TweakInfo {
+                id: t.id.clone(),
+                group: t.group,
+                costs: t.costs.clone(),
+                evidence: t.evidence,
+                effect: t.effect,
+                reboot: t.reboot,
+                requires: t.requires.clone(),
+                sources: t.sources.clone(),
+            })
+            .collect()
+    }
+
     /// Parses catalogue files given as `(area, toml)`. Unknown fields,
     /// unknown operation types and conditions over fields the profile does
     /// not have fail here; the other rules are in `validate`.

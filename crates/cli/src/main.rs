@@ -14,7 +14,7 @@ use ossi_engine::measure::{self, Cancel, Comparison, Measurement, Phase};
 use ossi_engine::ops::{SystemOps, SystemReader, WindowsRestorePoints};
 use ossi_engine::planner::{self, PlanKind, Preferences};
 use ossi_engine::reboot::{self, WindowsMachine, WindowsReopener};
-use ossi_engine::run::{Run, RunState};
+use ossi_engine::run::{ItemStatus, Run, RunState};
 use ossi_engine::scan::{self, ScanResult};
 use ossi_engine::store::Store;
 use ossi_engine::ComScope;
@@ -433,11 +433,15 @@ fn run_apply(
         kind,
         &exclude,
         &Cancel::new(),
-        |progress| {
-            eprintln!(
-                "apply: {}/{} {} {:?}",
-                progress.index, progress.total, progress.tweak, progress.status
-            );
+        |update| {
+            if let apply::ApplyUpdate::Progress(progress) = update {
+                if progress.status != ItemStatus::Writing {
+                    eprintln!(
+                        "apply: {}/{} {} {:?}",
+                        progress.index, progress.total, progress.tweak, progress.status
+                    );
+                }
+            }
         },
     );
     let run = match outcome {

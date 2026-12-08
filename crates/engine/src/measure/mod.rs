@@ -183,6 +183,9 @@ impl Measurement {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MeasureStep {
+    /// Waiting before the after measurement: 10 s after applying, or until
+    /// Windows has run for 5 minutes after a restart (06 §4.2, §4.3).
+    Settling,
     /// Taking the 30 samples.
     Sampling,
     /// Counting processes and services and reading the boot time.
@@ -516,6 +519,48 @@ pub fn refresh_boot(measurement: &mut Measurement, since: Option<OffsetDateTime>
     }
 }
 
+/// What the after measurement waits for first (06 §4.2, §4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settle {
+    /// Stopped services and processes are gone after this many seconds.
+    Seconds(u64),
+    /// Windows has run for `SETTLED_UPTIME_S` since it started.
+    Uptime,
+}
+
+/// Waits before an after measurement and reports the seconds left once a
+/// second (`Settling`). An unknown uptime does not wait. Reads only.
+pub fn settle(
+    settle: Settle,
+    cancel: &Cancel,
+    mut on_progress: impl FnMut(MeasureProgress),
+) -> Result<(), MeasureError> {
+    let wait = match settle {
+        Settle::Seconds(seconds) => seconds,
+        Settle::Uptime => match uptime_s() {
+            Ok(uptime) => SETTLED_UPTIME_S.saturating_sub(uptime),
+            Err(reason) => {
+                log::info!("settle: the time since the start is unknown ({reason}); measuring now");
+                0
+            }
+        },
+    };
+    let start = Instant::now();
+    for waited in 0..wait {
+        on_progress(MeasureProgress {
+            step: MeasureStep::Settling,
+            remaining_s: u32::try_from(wait - waited).unwrap_or(u32::MAX),
+        });
+        if cancel.wait_until(start + Duration::from_secs(waited + 1)) {
+            return Err(MeasureError::Cancelled);
+        }
+    }
+    if cancel.is_cancelled() {
+        return Err(MeasureError::Cancelled);
+    }
+    Ok(())
+}
+
 /// Seconds since Windows last started, fast startup included (06 §5). The
 /// after measurement following a restart waits for `SETTLED_UPTIME_S`.
 pub fn uptime_s() -> ProbeResult<u64> {
@@ -533,6 +578,26 @@ mod tests {
         let started = Instant::now();
         let result = measure(Phase::Before, None, &cancel, |_| {});
         assert_eq!(result, Err(MeasureError::Cancelled));
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn settling_counts_down_and_stops_when_cancelled() {
+        let mut left = Vec::new();
+        assert_eq!(
+            settle(Settle::Seconds(2), &Cancel::new(), |p| left
+                .push(p.remaining_s)),
+            Ok(())
+        );
+        assert_eq!(left, [2, 1]);
+
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let started = Instant::now();
+        assert_eq!(
+            settle(Settle::Seconds(60), &cancel, |_| {}),
+            Err(MeasureError::Cancelled)
+        );
         assert!(started.elapsed() < Duration::from_secs(1));
     }
 

@@ -1,5 +1,6 @@
 pub mod app;
 pub mod apply;
+pub mod external;
 pub mod measure;
 pub mod plan;
 pub mod reboot;

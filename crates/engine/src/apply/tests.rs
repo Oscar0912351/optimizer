@@ -298,7 +298,13 @@ fn a_plan_is_snapshotted_written_verified_and_saved() {
         PlanKind::Optimized,
         &[],
         &Cancel::new(),
-        |p| progress.push(p.tweak.clone()),
+        |update| match update {
+            ApplyUpdate::Started(run) => assert_eq!(run.items.len(), 2),
+            ApplyUpdate::Progress(p) if p.status != ItemStatus::Writing => {
+                progress.push(p.tweak.clone())
+            }
+            ApplyUpdate::Progress(_) => {}
+        },
     )
     .unwrap();
 
@@ -832,4 +838,64 @@ fn the_registry_hive_of_a_test_target_is_kept() {
             ..
         }
     ));
+}
+
+#[test]
+fn owned_lists_what_undo_can_restore_until_it_is_undone() {
+    let temp = temp_store();
+    let catalog = catalog();
+    let mut fake = Fake::default();
+    let run = run_plan(&temp, &catalog, &mut fake, PlanKind::Optimized, &[]).unwrap();
+    let all = owned(&temp.store.runs().unwrap(), &catalog);
+    assert_eq!(all[&run.id].undoable, ["test.a", "test.b"]);
+    assert!(all[&run.id].irreversible.is_empty());
+    let report = report(&temp.store, &catalog, &run.id).unwrap().unwrap();
+    assert_eq!(report.owned, all[&run.id]);
+    assert!(report.comparisons.is_none());
+
+    undo_all(&temp.store, &catalog, &mut fake).unwrap();
+    assert!(owned(&temp.store.runs().unwrap(), &catalog).is_empty());
+    let history = overview(&temp.store, &catalog).unwrap();
+    assert_eq!(history.runs.len(), 1);
+    assert!(history.owned.is_empty());
+}
+
+#[test]
+fn the_after_measurement_needs_a_before_and_a_finished_run() {
+    let temp = temp_store();
+    let catalog = catalog();
+    let mut fake = Fake::default();
+    let mut run = run_plan(&temp, &catalog, &mut fake, PlanKind::Optimized, &[]).unwrap();
+    assert_eq!(after(&run), After::Nothing);
+
+    let at = OffsetDateTime::now_utc();
+    run.measurements.before = Some(Measurement::skipped(Phase::Before, at));
+    assert_eq!(after(&run), After::Nothing);
+
+    let mut before = Measurement::skipped(Phase::Before, at);
+    before.status = crate::measure::MeasureStatus::Ok;
+    run.measurements.before = Some(before);
+    assert_eq!(
+        after(&run),
+        After::Measure {
+            settle: crate::measure::Settle::Seconds(10),
+            since: None
+        }
+    );
+
+    run.items[0].status = ItemStatus::PendingSignOut;
+    assert_eq!(after(&run), After::Nothing);
+
+    run.items[0].status = ItemStatus::Applied;
+    run.confirmed_at = Some(at);
+    assert_eq!(
+        after(&run),
+        After::Measure {
+            settle: crate::measure::Settle::Uptime,
+            since: run.finished_at
+        }
+    );
+
+    run.measurements.after = Some(Measurement::skipped(Phase::After, at));
+    assert_eq!(after(&run), After::Nothing);
 }

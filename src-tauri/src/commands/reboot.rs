@@ -70,3 +70,15 @@ pub async fn confirm_run(app: AppHandle, run: String) -> Result<Confirmation, Co
     .await;
     logged("confirm_run", result)
 }
+
+/// Signs out of Windows without forcing programs to close (05 §8.1), for a
+/// run that waits for a sign-out. Only after the user's click.
+#[tauri::command]
+#[specta::specta]
+pub async fn sign_out_now(app: AppHandle) -> Result<(), CommandError> {
+    let result = blocking(app, |_, _| {
+        reboot::sign_out_now().map_err(|error| CommandError::Restart { error })
+    })
+    .await;
+    logged("sign_out_now", result)
+}

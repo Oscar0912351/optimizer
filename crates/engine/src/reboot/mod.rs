@@ -7,7 +7,7 @@
 
 mod windows;
 
-pub use self::windows::{restart_now, RestartError, WindowsMachine, WindowsReopener};
+pub use self::windows::{restart_now, sign_out_now, RestartError, WindowsMachine, WindowsReopener};
 
 use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};

@@ -55,6 +55,7 @@
 .tab:disabled {
   color: var(--ink-4);
   cursor: not-allowed;
+  transition: none;
 }
 
 .bar-r {

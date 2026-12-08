@@ -291,3 +291,386 @@ p {
     animation: none !important;
   }
 }
+
+/* Lists with an explanation and a cost per change (07 §1.1). */
+.sec {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ink-1);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.sec > span {
+  font-weight: 400;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.item + .sec,
+.ni + .sec {
+  margin-top: 22px;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 2px 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+
+.item .nm {
+  font-size: 14px;
+  text-align: left;
+}
+
+.item .ex {
+  grid-column: 2;
+  font-size: 13px;
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+
+.item .c {
+  grid-column: 3;
+  grid-row: 1 / 3;
+  align-self: center;
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-align: right;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.item.nochk {
+  grid-template-columns: 1fr auto;
+}
+
+.item.nochk .ex {
+  grid-column: 1;
+}
+
+.item.nochk .c {
+  grid-column: 2;
+}
+
+.item.sub {
+  padding: 8px 0 8px 30px;
+}
+
+.item.off .nm {
+  color: var(--ink-3);
+}
+
+.c.bad,
+.ex.bad {
+  color: var(--danger);
+}
+
+.good {
+  color: var(--ok);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.chk {
+  appearance: none;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--d-fast);
+}
+
+.chk:checked {
+  background: var(--ink-1);
+  box-shadow: none;
+}
+
+.chk:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid #fff;
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.chk:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.tog {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  position: relative;
+  transition: background var(--d-fast);
+}
+
+.tog::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--d-base) var(--e-out);
+}
+
+.tog[aria-checked="true"] {
+  background: var(--ink-1);
+}
+
+.tog[aria-checked="true"]::after {
+  transform: translateX(14px);
+}
+
+.tog:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.flag {
+  border-left: 2px solid var(--warn);
+  padding: 8px 0 8px 14px;
+  font-size: 14px;
+}
+
+.flag small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.flag.err {
+  border-color: var(--danger);
+}
+
+.flag.info {
+  border-color: var(--line-strong);
+}
+
+.dl {
+  margin: 0;
+}
+
+.dl .r {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+
+.dl dt {
+  color: var(--ink-3);
+}
+
+.dl dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dl dd small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.drawer {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  bottom: 0;
+  width: 440px;
+  z-index: 5;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  animation: drawer-in var(--d-base) var(--e-out) both;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+.scrim {
+  animation: scrim-in 180ms ease both;
+}
+
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.drawer-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px 28px 0;
+}
+
+.drawer-h h2 {
+  font: 600 26px/1.08 var(--ff-display);
+  letter-spacing: -0.035em;
+}
+
+.drawer-b {
+  padding: 12px 28px 20px;
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+}
+
+.close {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: -4px -8px 0 0;
+  color: var(--ink-2);
+  transition: background var(--d-fast);
+}
+
+.close:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.close svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.grp-t {
+  margin: 22px 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.dialog {
+  animation: dialog-in var(--d-base) var(--e-out) both;
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px));
+  }
+}
+
+.dialog.wide {
+  width: 560px;
+}
+
+.dialog .dl {
+  margin-top: 18px;
+}
+
+.dialog .scroll {
+  max-height: 300px;
+}
+
+.toasts {
+  position: absolute;
+  right: 24px;
+  bottom: 88px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--ink-1);
+  color: #f4f3ef;
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  max-width: 560px;
+}
+
+.toast button {
+  color: #f4f3ef;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(244, 243, 239, 0.4);
+}
+
+.toast :focus-visible {
+  outline-color: #f4f3ef;
+}
+
+.skel {
+  height: 12px;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+
+.foot {
+  margin-top: auto;
+  padding: 16px 0 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.foot-l {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+}
+
+.dialog .dl .r {
+  grid-template-columns: 140px 1fr;
+}

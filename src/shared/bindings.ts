@@ -46,6 +46,16 @@ export const commands = {
 	 */
 	setExcluded: (id: string, excluded: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_excluded", { id, excluded }, options),
 	/**
+	 *  What the UI shows about each tweak beside the plan: costs, evidence,
+	 *  restart, what it requires and its sources (07 §5.4).
+	 */
+	catalogInfo: (options?: InvokeOptions) => __TAURI_INVOKE<TweakInfo[]>("catalog_info", undefined, options),
+	/**
+	 *  Shown above the plans, from the latest scan (05 §3): Windows waits for a
+	 *  restart of its own, or the PC is managed.
+	 */
+	planWarnings: (options?: InvokeOptions) => __TAURI_INVOKE<Warning[]>("plan_warnings", undefined, options),
+	/**
 	 *  Applies a plan from the latest scan (05). `excluded` are tweak ids, or
 	 *  `<tweak>/<entry>` for one startup app; the UI never sends an operation.
 	 *  Progress goes to `apply://progress`. A run that waits for a restart gets
@@ -61,10 +71,19 @@ export const commands = {
 	undo: (run: string, only: string[] | null, force: boolean, options?: InvokeOptions) => __TAURI_INVOKE<UndoReport_Serialize>("undo", { run, only, force }, options),
 	/**  Everything the app owns, newest run first (05 §10.1). */
 	undoAll: (options?: InvokeOptions) => __TAURI_INVOKE<UndoReport_Serialize>("undo_all", undefined, options),
-	/**  Every run, newest first. */
-	history: (options?: InvokeOptions) => __TAURI_INVOKE<RunSummary_Serialize[]>("history", undefined, options),
+	/**  Every run, newest first, and what each still owns (07 §5.8). */
+	history: (options?: InvokeOptions) => __TAURI_INVOKE<History_Serialize>("history", undefined, options),
 	/**  One run, as stored. */
 	run: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Run_Serialize | null>("run", { id }, options),
+	/**  A run with its comparison and what the app still owns (07 §5.7). */
+	report: (run: string, options?: InvokeOptions) => __TAURI_INVOKE<RunReport_Serialize | null>("report", { run }, options),
+	/**
+	 *  The after measurement of a finished run (06 §4.2, §4.3): waits first,
+	 *  then measures for 30 seconds with progress on `measure://progress`.
+	 *  `cancel_measure` skips it ("View report without waiting"). Does nothing
+	 *  when the run has no before measurement or is measured already.
+	 */
+	measureAfter: (run: string, options?: InvokeOptions) => __TAURI_INVOKE<RunReport_Serialize | null>("measure_after", { run }, options),
 	/**
 	 *  Restarts Windows without forcing programs to close (05 §8.1). Only
 	 *  after the user's click.
@@ -77,6 +96,17 @@ export const commands = {
 	 *  removes the one-time task when nothing waits any more.
 	 */
 	confirmRun: (run: string, options?: InvokeOptions) => __TAURI_INVOKE<Confirmation_Serialize>("confirm_run", { run }, options),
+	/**
+	 *  Signs out of Windows without forcing programs to close (05 §8.1), for a
+	 *  run that waits for a sign-out. Only after the user's click.
+	 */
+	signOutNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out_now", undefined, options),
+	/**
+	 *  Opens a page in the user's browser or a Windows settings page. Goes
+	 *  through Explorer, so the page opens as the user and not with the app's
+	 *  administrator rights (08 §3.2).
+	 */
+	openExternal: (target: External, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { target }, options),
 };
 
 /** Events */
@@ -84,6 +114,7 @@ export const events = {
 	appCloseRequested: makeEvent<CloseRequestedEvent, CloseRequestedEvent>("app://close-requested"),
 	appResume: makeEvent<ResumeEvent, ResumeEvent>("app://resume"),
 	applyProgress: makeEvent<ApplyProgressEvent, ApplyProgressEvent>("apply://progress"),
+	applyStarted: makeEvent<ApplyStartedEvent_Serialize, ApplyStartedEvent_Deserialize>("apply://started"),
 	measureProgress: makeEvent<MeasureProgressEvent, MeasureProgressEvent>("measure://progress"),
 	scanProgress: makeEvent<ScanProgressEvent, ScanProgressEvent>("scan://progress"),
 };
@@ -102,7 +133,10 @@ export type AppInfo = {
 
 export type ApplyError = { error: "not_elevated" } | { error: "store"; store: StoreError } | { error: "stale_scan"; scan: number; catalog: number } | { error: "pending_reboot"; run: string } | { error: "not_in_plan"; id: string } | { error: "unknown_run"; id: string } | { error: "not_in_run"; run: string; id: string } | { error: "force_needs_one_tweak" } | { error: "not_waiting_for_restart"; run: string };
 
-/**  Sent after each tweak (01 §6 `apply://progress`). */
+/**
+ *  Sent when a tweak starts (`Writing`) and when it ends (01 §6
+ *  `apply://progress`).
+ */
 export type ApplyProgress = {
 	run: string,
 	tweak: string,
@@ -113,6 +147,24 @@ export type ApplyProgress = {
 };
 
 export type ApplyProgressEvent = ApplyProgress;
+
+/**
+ *  The run with every item, in the order it is applied, before the restore
+ *  point (07 §5.5).
+ */
+export type ApplyStartedEvent = ApplyStartedEvent_Serialize | ApplyStartedEvent_Deserialize;
+
+/**
+ *  The run with every item, in the order it is applied, before the restore
+ *  point (07 §5.5).
+ */
+export type ApplyStartedEvent_Deserialize = Run_Deserialize;
+
+/**
+ *  The run with every item, in the order it is applied, before the restore
+ *  point (07 §5.5).
+ */
+export type ApplyStartedEvent_Serialize = Run_Serialize;
 
 export type AppsInfo = {
 	/**  Microsoft Edge is installed for the machine. */
@@ -205,6 +257,28 @@ export type CommandError = { kind: "scan"; error: ScanError } | { kind: "measure
 { kind: "task_running" } | 
 /**  The background thread stopped unexpectedly. */
 { kind: "internal"; message: string };
+
+export type Comparison = Comparison_Serialize | Comparison_Deserialize;
+
+export type Comparison_Deserialize = {
+	id: MetricId,
+	before: Probe<number | null>,
+	after: Probe<number | null>,
+	/**  `after - before` when both are known. */
+	change?: number | null,
+	verdict: Verdict,
+	note?: Note | null,
+};
+
+export type Comparison_Serialize = {
+	id: MetricId,
+	before: Probe<number | null>,
+	after: Probe<number | null>,
+	/**  `after - before` when both are known. */
+	change: number | null,
+	verdict: Verdict,
+	note: Note | null,
+};
 
 /**  What the measurement was taken under (06 §5). */
 export type Conditions = {
@@ -342,6 +416,16 @@ export type EnvInfo = {
 
 export type Evidence = "A" | "B";
 
+/**
+ *  What the app may open outside itself. The UI names a place; it never
+ *  sends an address (01 §1).
+ */
+export type External = 
+/**  Virus & threat protection settings, for Tamper Protection (B28). */
+{ target: "windows_security" } | 
+/**  One of a tweak's sources in the catalogue. */
+{ target: "source"; tweak: string; index: number };
+
 /**  The readable reasons in 05 §7.3. */
 export type FailReason = "access_denied" | "not_found" | "written_back" | "timeout" | "interrupted" | 
 /**  The value could not be read before or after writing. */
@@ -418,6 +502,21 @@ export type Group = "performance" |
  */
 "comfort";
 
+/**  Every run, newest first, and what each still owns (07 §5.8). */
+export type History = History_Serialize | History_Deserialize;
+
+/**  Every run, newest first, and what each still owns (07 §5.8). */
+export type History_Deserialize = {
+	runs: RunSummary_Deserialize[],
+	owned: { [key in string]: Owned },
+};
+
+/**  Every run, newest first, and what each still owns (07 §5.8). */
+export type History_Serialize = {
+	runs: RunSummary_Serialize[],
+	owned: { [key in string]: Owned },
+};
+
 /**
  *  Which registry hive a value lives in. `user` is the signed-in user's
  *  hive under `HKEY_USERS\<SID>`, never HKCU (01 §5).
@@ -458,6 +557,11 @@ export type MeasureProgressEvent = MeasureProgress;
 export type MeasureStatus = "ok" | "disturbed" | "skipped";
 
 export type MeasureStep = 
+/**
+ *  Waiting before the after measurement: 10 s after applying, or until
+ *  Windows has run for 5 minutes after a restart (06 §4.2, §4.3).
+ */
+"settling" | 
 /**  Taking the 30 samples. */
 "sampling" | 
 /**  Counting processes and services and reading the boot time. */
@@ -573,6 +677,23 @@ export type NetAdapter = {
 
 export type NetKind = "wired" | "wireless" | "mobile";
 
+/**  Why a comparison has no verdict although both values may be known. */
+export type Note = 
+/**  One of the measurements was skipped. */
+"skipped" | 
+/**  One of the measurements had fewer than 20 samples without input. */
+"disturbed" | 
+/**  One was taken on battery and the other on mains power. */
+"different_power_source" | 
+/**  One was taken less than 5 minutes after Windows started. */
+"shortly_after_start" | 
+/**  The power source or the time since start of one is unknown. */
+"conditions_unknown" | 
+/**  Before and after are the same boot; there was no restart. */
+"same_boot" | 
+/**  One of the boots was not a full boot, or its type is unknown. */
+"not_full_boot";
+
 export type OpError = {
 	op: number,
 	phase: OpPhase,
@@ -673,6 +794,15 @@ export type OsInfo = {
 	edition: Probe<Edition>,
 	product_type: ProductType,
 	arch: Arch,
+};
+
+/**
+ *  What the app still owns in one run (05 §10): the tweaks undo can
+ *  restore, and the ones it owns but cannot undo.
+ */
+export type Owned = {
+	undoable: string[],
+	irreversible: string[],
 };
 
 /**  `GUID_POWERSCHEME_PERSONALITY` of a scheme. */
@@ -942,6 +1072,25 @@ export type RunItem_Serialize = {
 	status: ItemStatus,
 	snapshot: Snapshot_Serialize | null,
 	error: OpError | null,
+};
+
+/**  A run for the report screen (07 §5.7). */
+export type RunReport = RunReport_Serialize | RunReport_Deserialize;
+
+/**  A run for the report screen (07 §5.7). */
+export type RunReport_Deserialize = {
+	run: Run_Deserialize,
+	/**  When both measurements exist (06 §8). */
+	comparisons?: Comparison_Deserialize[] | null,
+	owned: Owned,
+};
+
+/**  A run for the report screen (07 §5.7). */
+export type RunReport_Serialize = {
+	run: Run_Serialize,
+	/**  When both measurements exist (06 §8). */
+	comparisons: Comparison_Serialize[] | null,
+	owned: Owned,
 };
 
 export type RunState = "applying" | "pending_reboot" | "completed" | 
@@ -1316,6 +1465,21 @@ instance: string; adapter: Probe<string>; keyword: string }) & { drive?: never; 
 	type: "startup_entry",
 } & StartupEntry_Serialize | ({ type: "app_package"; family: string }) & { adapter?: never; class?: never; drive?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "disk_encryption"; drive: Drive }) & { adapter?: never; class?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never };
 
+/**
+ *  What the UI shows about a tweak beside the plan (07 §5.4): never how it
+ *  is written.
+ */
+export type TweakInfo = {
+	id: string,
+	group: Group,
+	costs: Cost[],
+	evidence: Evidence,
+	effect: Effect,
+	reboot: Reboot,
+	requires: string[],
+	sources: string[],
+};
+
 export type TweakState = 
 /**  Every operation already stands as wanted. */
 "applied" | 
@@ -1442,12 +1606,21 @@ export type Unsupported = { reason: "build_too_old"; build: number; minimum: num
 
 export type VbsStatus = "off" | "enabled_not_running" | "running";
 
+export type Verdict = "better" | "worse" | "no_difference" | "unavailable";
+
 export type VolumeSettingKind = 
 /**
  *  TRIM: delete notifications to the drive (`fsutil behavior
  *  DisableDeleteNotify`, 03 kilde 33). `enabled` means TRIM is on.
  */
 "delete_notify";
+
+/**  Shown before confirming; neither stops the run (05 §3). */
+export type Warning = 
+/**  Windows waits for a restart of its own. */
+{ warning: "reboot_pending"; reasons: RebootReason[] } | 
+/**  A domain, Entra ID or MDM can write changes back. */
+{ warning: "managed" };
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

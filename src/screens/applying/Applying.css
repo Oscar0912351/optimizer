@@ -1,0 +1,109 @@
+.apply {
+  padding-top: 36px;
+}
+
+.apply .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.apply h1 {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.apply .sub {
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 15px;
+  max-width: 560px;
+}
+
+.apply .big {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+.apply .big .n {
+  font-size: 64px;
+  line-height: 0.9;
+}
+
+.apply .big .u {
+  font-size: 19px;
+  color: var(--ink-2);
+  letter-spacing: -0.02em;
+}
+
+.phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 22px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.phases > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phases .on {
+  color: var(--ink-1);
+  font-weight: 500;
+}
+
+.phases .done {
+  color: var(--ink-2);
+}
+
+.apply .starting {
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.st {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.st li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.st li > span:last-child {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.st li > span.bad:last-child {
+  color: var(--danger);
+}
+
+.st li.q {
+  color: var(--ink-3);
+}
+
+.st li.now > span:last-child {
+  color: var(--ink-1);
+}
+
+.foot .meta {
+  font-size: 13px;
+  color: var(--ink-3);
+}

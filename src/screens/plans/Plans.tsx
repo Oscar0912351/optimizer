@@ -1,46 +1,47 @@
-import type { Finding_Serialize, PlanItem_Serialize, Plan_Serialize, Plans_Serialize, ScanResult_Serialize, SkipReason } from "../../shared/bindings";
-import { hardwareLine, known, windowsName } from "../../shared/format";
+import type { Plans_Serialize, ScanResult_Serialize, Warning } from "../../shared/bindings";
+import { hardwareLine, windowsName } from "../../shared/format";
 import { en, tweakTitle } from "../../shared/i18n/en";
+import { useFlow, type Screen } from "../../app/store";
+import { Inspect } from "./Inspect";
+import { changeCount, findingText, finishNote, isBlockedByTamper } from "./planText";
 import "./Plans.css";
 
-type Props = { scan: ScanResult_Serialize; plans: Plans_Serialize };
+type PlanScreen = Extract<Screen, { name: "plan_ready" }>;
 
-/** Selected changes, startup apps counted one by one (04 §9). */
-function changeCount(items: PlanItem_Serialize[]): number {
-  return items.filter((i) => i.selected).reduce((n, i) => n + Math.max(1, i.changes.filter((c) => c.selected).length), 0);
+function warningText(warning: Warning): string {
+  return warning.warning === "managed" ? en.warnings.managed : en.warnings.rebootPending;
 }
 
-function isBlockedByTamper(reason: SkipReason): boolean {
-  return typeof reason === "object" && "blocked" in reason && reason.blocked === "tamper_protection";
-}
-
-function finishNote(plan: Plan_Serialize): string | null {
-  if (plan.summary.reboot === "required") return en.plans.restartToFinish;
-  if (plan.summary.reboot === "sign_out") return en.plans.signOutToFinish;
-  return null;
-}
-
-function findingText(finding: Finding_Serialize, scan: ScanResult_Serialize): string {
-  const displayName = (index: number, name?: string | null) => {
-    const displays = known(scan.profile.displays) ?? [];
-    const display = displays[index];
-    return name ?? (display ? known(display.name) : undefined) ?? en.checklist.unnamedDisplay;
-  };
-  switch (finding.finding) {
-    case "refresh_below_max":
-      return en.checklist.refreshBelowMax(displayName(finding.display, finding.name), finding.current_hz, finding.max_hz);
-    case "display_on_integrated_gpu":
-      return en.checklist.displayOnIntegratedGpu(displayName(finding.display, finding.name));
-    case "system_disk_is_hdd":
-      return en.checklist.systemDiskIsHdd;
-    case "single_memory_module":
-      return en.checklist.singleMemoryModule;
-  }
-}
-
-/** 07 §5.4, B34: Optimized and All in side by side. */
-export function Plans({ scan, plans }: Props) {
+export function HardwareLine({ scan }: { scan: ScanResult_Serialize }) {
+  const setOverlay = useFlow((s) => s.setOverlay);
   const hw = hardwareLine(scan.profile);
+  return (
+    <div className="hw">
+      <span className="mute">{en.plans.thisPc}</span>
+      <span>
+        {[hw.cpu, hw.gpu].filter(Boolean).map((part) => (
+          <b key={part}>{part} · </b>
+        ))}
+        {hw.memory && <b>{hw.memory}</b>} {hw.memoryKind} · {windowsName(scan.profile.os)}
+      </span>
+      <button className="link" onClick={() => setOverlay({ name: "profile" })}>
+        {en.profile.fullProfile}
+      </button>
+    </div>
+  );
+}
+
+/** 07 §5.4: the plans side by side, or one plan to inspect. */
+export function Plans({ screen }: { screen: PlanScreen }) {
+  if (screen.view !== "plans") return <Inspect screen={screen} kind={screen.view} />;
+  return <Overview scan={screen.scan} plans={screen.plans} warnings={screen.warnings} />;
+}
+
+/** B34: Optimized and All in side by side. Optimized applies in one click, All in asks first (04 §8). */
+function Overview({ scan, plans, warnings }: { scan: ScanResult_Serialize; plans: Plans_Serialize; warnings: Warning[] }) {
+  const applyPlan = useFlow((s) => s.applyPlan);
+  const setPlansView = useFlow((s) => s.setPlansView);
+  const setOverlay = useFlow((s) => s.setOverlay);
   const optimized = plans.optimized.items.filter((i) => i.selected);
   const allIn = plans.all_in.items.filter((i) => i.selected);
   const alreadyRight = plans.optimized.skipped.filter((s) => s.reason === "already_set").length;
@@ -51,38 +52,30 @@ export function Plans({ scan, plans }: Props) {
   const onlyApps = irreversible.every((id) => id.startsWith("apps.remove."));
   const tamper = plans.all_in.skipped.some((s) => isBlockedByTamper(s.reason));
   const allInNotes = [finishNote(plans.all_in), tamper ? en.plans.tamperLeftOut : null].filter(Boolean).join(" ");
+  const allInEmpty = plans.all_in.summary.changes === 0 || plans.all_in_adds_nothing;
 
   return (
     <main className="screen plans-screen screen-enter">
-      <div className="hw">
-        <span className="mute">{en.plans.thisPc}</span>
-        <span>
-          {[hw.cpu, hw.gpu].filter(Boolean).map((part) => (
-            <b key={part}>{part} · </b>
-          ))}
-          {hw.memory && <b>{hw.memory}</b>} {hw.memoryKind} · {windowsName(scan.profile.os)}
-        </span>
-      </div>
+      <HardwareLine scan={scan} />
+      {warnings.map((warning) => (
+        <p className="flag plan-warn" key={warning.warning}>
+          {warningText(warning)}
+        </p>
+      ))}
       <div className="plans">
         <section className="plan" aria-labelledby="plan-opt">
           <div className="plan-h">
             <span id="plan-opt">{en.plans.optimized}</span>
             <span>{en.plans.recommended}</span>
           </div>
+          <div className="big disp">
+            <span className="n num">{plans.optimized.summary.changes}</span>
+            <span className="u">{en.plans.changes(plans.optimized.summary.changes)}</span>
+          </div>
           {optimized.length === 0 ? (
-            <>
-              <div className="big disp">
-                <span className="n num">0</span>
-                <span className="u">{en.plans.changes(0)}</span>
-              </div>
-              <p className="say">{en.plans.alreadyOptimizedBody}</p>
-            </>
+            <p className="say">{en.plans.alreadyOptimizedBody}</p>
           ) : (
             <>
-              <div className="big disp">
-                <span className="n num">{plans.optimized.summary.changes}</span>
-                <span className="u">{en.plans.changes(plans.optimized.summary.changes)}</span>
-              </div>
               <p className="say">{en.plans.optimizedSay}</p>
               <ul className="rows">
                 {optimized.map((item) => (
@@ -95,9 +88,13 @@ export function Plans({ scan, plans }: Props) {
             </>
           )}
           {alreadyRight > 0 && <p className="note num">{en.plans.alreadyRight(alreadyRight)}</p>}
+          {finishNote(plans.optimized) && <p className="note">{finishNote(plans.optimized)}</p>}
           <div className="go">
-            <button className="btn btn-1" disabled>
+            <button className="btn btn-1" disabled={optimized.length === 0} onClick={() => void applyPlan("optimized")}>
               {optimized.length === 0 ? en.plans.alreadyOptimized : en.plans.applyOptimized}
+            </button>
+            <button className="link" onClick={() => setPlansView("optimized")}>
+              {en.plans.inspect}
             </button>
           </div>
         </section>
@@ -141,8 +138,11 @@ export function Plans({ scan, plans }: Props) {
           </ul>
           {allInNotes && <p className="note">{allInNotes}</p>}
           <div className="go">
-            <button className="btn btn-2" disabled>
+            <button className="btn btn-2" disabled={allInEmpty} onClick={() => setOverlay({ name: "confirm_all_in" })}>
               {en.plans.reviewAllIn}
+            </button>
+            <button className="link" onClick={() => setPlansView("all_in")}>
+              {en.plans.inspect}
             </button>
           </div>
         </section>

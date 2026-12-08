@@ -9,26 +9,61 @@
 
 .wait .sub {
   margin-top: 12px;
-  max-width: 600px;
+  max-width: 720px;
   color: var(--ink-2);
   font-size: 15px;
 }
 
-.wait .list {
+.wait > .flag {
+  margin-top: 16px;
+}
+
+.wait .cols {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 48px;
   margin-top: 28px;
-  max-width: 560px;
+  min-height: 0;
+}
+
+.wait .list {
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.wait .warnline {
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.wait .opt {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.wait .opt small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.wait .opt-note {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wait .opt-note:first-child {
+  margin-top: 0;
 }
 
 .wait .err-panel {
   margin-top: 20px;
-}
-
-.foot {
-  margin-top: auto;
-  padding: 16px 0 22px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  border-top: 1px solid var(--line);
 }

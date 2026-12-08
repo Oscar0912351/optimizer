@@ -4,9 +4,10 @@
 
 use tauri_specta::{collect_commands, collect_events, Builder};
 
-use crate::commands::{app, apply, measure, plan, reboot, scan, startup};
+use crate::commands::{app, apply, external, measure, plan, reboot, scan, startup};
 use crate::events::{
-    ApplyProgressEvent, CloseRequestedEvent, MeasureProgressEvent, ResumeEvent, ScanProgressEvent,
+    ApplyProgressEvent, ApplyStartedEvent, CloseRequestedEvent, MeasureProgressEvent, ResumeEvent,
+    ScanProgressEvent,
 };
 
 pub fn builder() -> Builder<tauri::Wry> {
@@ -21,19 +22,26 @@ pub fn builder() -> Builder<tauri::Wry> {
             measure::cancel_measure,
             plan::build_plans,
             plan::set_excluded,
+            plan::catalog_info,
+            plan::plan_warnings,
             apply::apply,
             apply::cancel_apply,
             apply::undo,
             apply::undo_all,
             apply::history,
             apply::run,
+            apply::report,
+            apply::measure_after,
             reboot::restart_now,
             reboot::set_reopen_after_restart,
             reboot::confirm_run,
+            reboot::sign_out_now,
+            external::open_external,
         ])
         .events(collect_events![
             ScanProgressEvent,
             MeasureProgressEvent,
+            ApplyStartedEvent,
             ApplyProgressEvent,
             ResumeEvent,
             CloseRequestedEvent,
