@@ -13,6 +13,8 @@
     "dev": "vite",
     "dev:app": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
     "build": "tsc --noEmit && vite build",
+    "build:tauri": "node scripts/build-release.mjs",
+    "build:tauri:dir": "node scripts/build-release.mjs --no-bundle",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "bindings": "cargo test -p ossi-optimizer --lib export_bindings",
