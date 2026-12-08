@@ -103,8 +103,8 @@ export const commands = {
 	signOutNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out_now", undefined, options),
 	/**
 	 *  Opens a page in the user's browser or a Windows settings page. Goes
-	 *  through Explorer, so the page opens as the user and not with the app's
-	 *  administrator rights (08 §3.2).
+	 *  through the desktop shell, so the page opens as the user and not with
+	 *  the app's administrator rights (08 §3.2).
 	 */
 	openExternal: (target: External, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { target }, options),
 	accountStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("account_status", undefined, options),
