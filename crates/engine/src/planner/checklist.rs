@@ -9,11 +9,13 @@ use serde::{Deserialize, Serialize};
 use crate::profile::{Chassis, GpuKind, Media, Probe, SystemProfile};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "finding", rename_all = "snake_case")]
 pub enum Finding {
     /// The display runs below its highest refresh rate at this resolution.
     RefreshBelowMax {
         /// Index into `displays`.
+        #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
         display: usize,
         name: Option<String>,
         current_hz: u32,
@@ -22,6 +24,7 @@ pub enum Finding {
     /// The display is connected to the integrated GPU although the machine
     /// has a discrete one.
     DisplayOnIntegratedGpu {
+        #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
         display: usize,
         name: Option<String>,
     },

@@ -56,6 +56,7 @@ pub struct Refusal {
 
 /// Whether the machine has restarted since the run finished (05 §8.3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "restart", rename_all = "snake_case")]
 pub enum Restart {
     /// A full boot since the run finished.
@@ -71,6 +72,9 @@ pub enum Restart {
 
 /// One item whose status changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+// The name only tells it apart from the plan's Change in TypeScript.
+#[serde(rename = "StatusChange")]
 pub struct Change {
     pub tweak: String,
     pub from: ItemStatus,
@@ -78,6 +82,7 @@ pub struct Change {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Confirmation {
     pub restart: Restart,
     pub changes: Vec<Change>,

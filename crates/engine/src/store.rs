@@ -22,6 +22,7 @@ const LOCK: &str = "apply.lock";
 const SHARING_VIOLATION: i32 = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum StoreError {
     /// The folder exists but is not ours; the engine neither applies nor

@@ -196,6 +196,7 @@ impl Reopener for WindowsReopener {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[error("Windows did not restart: {message}")]
 pub struct RestartError {
     pub message: String,

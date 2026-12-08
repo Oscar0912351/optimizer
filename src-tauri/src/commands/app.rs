@@ -19,3 +19,12 @@ pub fn app_info(app: AppHandle) -> AppInfo {
         version: package.version.to_string(),
     }
 }
+
+/// Closes the app at once. The UI calls it after the user confirmed closing
+/// during an apply (05 §7.4); the next start cleans up the run.
+#[tauri::command]
+#[specta::specta]
+pub fn quit(app: AppHandle) {
+    log::warn!("quit: closing at the user's request");
+    app.exit(0);
+}

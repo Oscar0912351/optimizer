@@ -8,6 +8,7 @@ use crate::ops::OpReader;
 use crate::profile::{SystemProfile, UnknownReason};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum TweakState {
     /// Every operation already stands as wanted.
@@ -26,6 +27,7 @@ pub enum TweakState {
 
 /// One expanded operation: where, what is there, what is wanted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OpStatus {
     pub target: Target,
     pub current: OpValue,
@@ -34,6 +36,7 @@ pub struct OpStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TweakStatus {
     pub tweak: String,
     pub state: TweakState,

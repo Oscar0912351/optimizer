@@ -7,6 +7,7 @@ use super::{BootKind, MeasureStatus, Measurement, MetricId, MetricValue, SETTLED
 use crate::profile::{Probe, UnknownReason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     Better,
@@ -17,6 +18,7 @@ pub enum Verdict {
 
 /// Why a comparison has no verdict although both values may be known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Note {
     /// One of the measurements was skipped.
@@ -36,6 +38,7 @@ pub enum Note {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Comparison {
     pub id: MetricId,
     pub before: Probe<f64>,

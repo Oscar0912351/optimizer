@@ -16,10 +16,12 @@ use super::{failed, probe, Probe, ProbeResult, UnknownReason};
 use crate::sys::devices::{filetime_date, DeviceSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GpuInfo {
     pub vendor: GpuVendor,
     pub name: Probe<String>,
     pub kind: Probe<GpuKind>,
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub dedicated_memory_bytes: Probe<u64>,
     pub driver_version: Probe<String>,
     /// Date of the installed driver. Only its age can be shown; the engine has
@@ -31,6 +33,7 @@ pub struct GpuInfo {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum GpuVendor {
     Amd,
@@ -43,6 +46,7 @@ pub enum GpuVendor {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum GpuKind {
     Integrated,

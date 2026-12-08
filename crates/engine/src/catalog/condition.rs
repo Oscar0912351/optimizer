@@ -86,6 +86,7 @@ enum Expr {
 
 /// A parsed, schema-checked condition. Serialized as its source text.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "specta", derive(specta::Type), specta(type = String))]
 pub struct Condition {
     source: String,
     expr: Expr,

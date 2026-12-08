@@ -15,6 +15,7 @@ use crate::profile::UnknownReason;
 pub const RUN_SCHEMA: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Run {
     /// Sortable by time: the start in nanoseconds since 1970, as 16 hex digits.
     pub id: String,
@@ -23,8 +24,10 @@ pub struct Run {
     pub scan_id: String,
     pub catalog_version: u32,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "specta", specta(type = Option<String>))]
     pub finished_at: Option<OffsetDateTime>,
     pub state: RunState,
     /// `None` until the run has tried to create one (05 §4).
@@ -39,6 +42,7 @@ pub struct Run {
     /// When the run was read again after the restart it waited for
     /// (05 §8.3).
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "specta", specta(type = Option<String>))]
     pub confirmed_at: Option<OffsetDateTime>,
     /// The one-time task that opens the app after the restart (05 §8.2).
     #[serde(default)]
@@ -47,18 +51,22 @@ pub struct Run {
 
 /// The one-time task after a restart (B31, 05 §8.2) and why there is none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Reopen {
     pub state: ReopenState,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub at: OffsetDateTime,
     /// The task deletes itself then, whether it ran or not.
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "specta", specta(type = Option<String>))]
     pub expires_at: Option<OffsetDateTime>,
     /// For logs and support.
     pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ReopenState {
     /// The task waits for the user's next sign-in.
@@ -78,6 +86,7 @@ pub enum ReopenState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RunState {
     Applying,
@@ -88,20 +97,25 @@ pub enum RunState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RestorePoint {
     pub outcome: RestoreOutcome,
+    #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Number>))]
     pub sequence: Option<i64>,
     #[serde(with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "specta", specta(type = Option<String>))]
     pub created_at: Option<OffsetDateTime>,
     /// Windows' error code for `Disabled` and `Failed`.
     pub code: Option<u32>,
     /// How long Windows took to answer; it counts towards the one minute
     /// (05 §4).
     #[serde(default)]
+    #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Number>))]
     pub duration_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RestoreOutcome {
     Created,
@@ -113,12 +127,14 @@ pub enum RestoreOutcome {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Measurements {
     pub before: Option<Measurement>,
     pub after: Option<Measurement>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunItem {
     pub tweak: String,
     /// 1 reversible, 2 long-running, 3 irreversible (05 §6).
@@ -132,6 +148,7 @@ pub struct RunItem {
 /// `Writing` with a snapshot is what cleanup after an interruption looks for
 /// (05 §7.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ItemStatus {
     Pending,
@@ -176,6 +193,7 @@ impl ItemStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum SkipCause {
     AlreadySet,
@@ -185,8 +203,10 @@ pub enum SkipCause {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Snapshot {
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub taken_at: OffsetDateTime,
     pub ops: Vec<OpSnapshot>,
 }
@@ -195,8 +215,10 @@ pub struct Snapshot {
 /// restore always comes from the catalogue; `target` only narrows it to the
 /// instance (05 §11) and is checked against the catalogue before use.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OpSnapshot {
     /// Index into the tweak's operations in the catalogue.
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub op: usize,
     /// The operation's type when the snapshot was taken (05 §5.3).
     pub kind: String,
@@ -209,6 +231,7 @@ pub struct OpSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Created {
     RegistryKey { hive: Hive, key: String },
@@ -216,7 +239,9 @@ pub enum Created {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct OpError {
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub op: usize,
     pub phase: OpPhase,
     /// Windows' error code, 0 when there is none.
@@ -227,6 +252,7 @@ pub struct OpError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum OpPhase {
     Write,
@@ -236,6 +262,7 @@ pub enum OpPhase {
 
 /// The readable reasons in 05 §7.3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FailReason {
     AccessDenied,
@@ -252,12 +279,15 @@ pub enum FailReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct UndoRecord {
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub at: OffsetDateTime,
     pub tweak: String,
     pub status: UndoStatus,
     /// The snapshot operations the app no longer owns after this record.
+    #[cfg_attr(feature = "specta", specta(type = Vec<specta_typescript::Number>))]
     pub released: Vec<usize>,
     pub error: Option<OpError>,
 }
@@ -265,6 +295,7 @@ pub struct UndoRecord {
 /// 05 §10.2, plus `ChangedByOthers` for ownership closed by a later run
 /// (05 §5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum UndoStatus {
     Restored,
@@ -277,10 +308,12 @@ pub enum UndoStatus {
 
 /// One line in the history (01 §6).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RunSummary {
     pub id: String,
     pub plan: PlanKind,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub started_at: OffsetDateTime,
     pub state: RunState,
     pub applied: u32,

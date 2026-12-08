@@ -1,0 +1,98 @@
+.bar {
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
+  font-size: 13px;
+  position: relative;
+  z-index: 6;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--ink-1);
+  display: grid;
+  place-items: center;
+}
+
+.mark::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--bg);
+}
+
+.tabs {
+  display: flex;
+  gap: 22px;
+  margin-left: 34px;
+}
+
+.tab {
+  color: var(--ink-3);
+  font-weight: 500;
+  transition: color var(--d-fast);
+}
+
+.tab:hover {
+  color: var(--ink-1);
+}
+
+.tab[aria-current] {
+  color: var(--ink-1);
+}
+
+.tab:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.bar-r {
+  margin-left: auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+}
+
+.wcs {
+  display: flex;
+}
+
+.wc {
+  width: 46px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  transition:
+    background var(--d-fast),
+    color var(--d-fast);
+}
+
+.wc:hover {
+  background: rgba(17, 18, 20, 0.06);
+  color: var(--ink-1);
+}
+
+.wc.x:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.wc svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 1;
+  fill: none;
+}

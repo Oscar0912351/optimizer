@@ -16,6 +16,7 @@ use super::{failed, probe, Probe, ProbeResult, UnknownReason};
 use crate::sys::smbios::Smbios;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PowerInfo {
     pub source: Probe<PowerSource>,
     pub has_battery: Probe<bool>,
@@ -28,6 +29,7 @@ pub struct PowerInfo {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PowerSource {
     Ac,
@@ -35,6 +37,7 @@ pub enum PowerSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PowerScheme {
     /// Lower-case GUID without braces.
     pub guid: String,
@@ -46,6 +49,7 @@ pub struct PowerScheme {
 
 /// `GUID_POWERSCHEME_PERSONALITY` of a scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Personality {
     PowerSaver,
@@ -80,6 +84,7 @@ fn personality(scheme: &GUID) -> ProbeResult<Personality> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PlatformRole {
     Desktop,
@@ -91,6 +96,7 @@ pub enum PlatformRole {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Chassis {
     Desktop,

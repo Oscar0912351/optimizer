@@ -7,15 +7,19 @@ use super::{probe, Probe, ProbeResult, UnknownReason};
 use crate::sys::smbios::{Smbios, Structure};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MemoryInfo {
     /// Memory Windows can use.
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub total_bytes: Probe<u64>,
     /// Populated slots only.
     pub modules: Probe<Vec<MemoryModule>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MemoryModule {
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub size_bytes: u64,
     pub kind: Probe<MemoryKind>,
     pub form_factor: Probe<FormFactor>,
@@ -26,6 +30,7 @@ pub struct MemoryModule {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MemoryKind {
     Ddr3,
@@ -38,6 +43,7 @@ pub enum MemoryKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FormFactor {
     Dimm,

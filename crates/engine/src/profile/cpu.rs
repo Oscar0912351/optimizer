@@ -12,6 +12,7 @@ use windows::Win32::System::SystemInformation::{
 use super::{failed, probe, Probe, ProbeResult};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CpuInfo {
     pub vendor: CpuVendor,
     pub brand: Probe<String>,
@@ -21,10 +22,12 @@ pub struct CpuInfo {
     pub hybrid: Probe<bool>,
     /// Size of each L3 cache in bytes. Two caches of different sizes on an
     /// AMD processor mean an X3D part with two chiplets (04 §5).
+    #[cfg_attr(feature = "specta", specta(type = Probe<Vec<specta_typescript::Number>>))]
     pub l3_cache_bytes: Probe<Vec<u64>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum CpuVendor {
     Amd,

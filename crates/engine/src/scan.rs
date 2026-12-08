@@ -14,11 +14,13 @@ use crate::sys::wmi::ComScope;
 /// A scan with tweak state (01 §6). Plans are built from it, and `apply`
 /// recomputes them from the same scan (04 §12).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ScanResult {
     /// Identifies the scan a plan belongs to.
     pub scan_id: String,
     pub catalog_version: u32,
     /// The whole scan, tweak state included (02 §8: at most 5 seconds).
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub duration_ms: u64,
     pub profile: SystemProfile,
     pub states: Vec<TweakStatus>,

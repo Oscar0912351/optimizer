@@ -16,6 +16,7 @@ pub mod profile;
 pub mod reboot;
 pub mod run;
 pub mod scan;
+pub mod startup;
 pub mod state;
 pub mod store;
 mod sys;

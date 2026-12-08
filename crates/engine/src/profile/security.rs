@@ -15,6 +15,7 @@ use crate::sys::token::{is_elevated, PrivilegeGuard};
 use crate::sys::wmi::Wmi;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SecurityInfo {
     /// Read from Defender's documented status class, not from the registry
     /// value under `Windows Defender\Features` (02 §3.2).
@@ -32,6 +33,7 @@ pub struct SecurityInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AntivirusProduct {
     pub name: String,
     pub enabled: bool,
@@ -39,6 +41,7 @@ pub struct AntivirusProduct {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum VbsStatus {
     Off,
@@ -47,6 +50,7 @@ pub enum VbsStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct UacInfo {
     pub enabled: Probe<bool>,
     /// `ConsentPromptBehaviorAdmin`: 0 elevates without asking, 5 is the
@@ -56,6 +60,7 @@ pub struct UacInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DriveEncryption {
     pub protection: Protection,
     pub conversion: Conversion,
@@ -65,6 +70,7 @@ pub struct DriveEncryption {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Protection {
     Off,
@@ -73,6 +79,7 @@ pub enum Protection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Conversion {
     FullyDecrypted,
@@ -83,6 +90,7 @@ pub enum Conversion {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum SecureBoot {
     On,

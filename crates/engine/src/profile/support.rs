@@ -9,6 +9,7 @@ pub const MIN_BUILD: u32 = 26100;
 
 /// Why the machine is not supported. The scan stops when any applies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum Unsupported {
     BuildTooOld { build: u32, minimum: u32 },

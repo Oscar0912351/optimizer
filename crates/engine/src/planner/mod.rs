@@ -19,6 +19,7 @@ use crate::scan::ScanResult;
 use crate::state::{TweakState, TweakStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PlanKind {
     Optimized,
@@ -26,6 +27,7 @@ pub enum PlanKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Plans {
     pub scan_id: String,
     pub catalog_version: u32,
@@ -39,6 +41,7 @@ pub struct Plans {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Plan {
     pub kind: PlanKind,
     pub items: Vec<PlanItem>,
@@ -47,6 +50,7 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PlanItem {
     pub tweak: String,
     pub group: Group,
@@ -62,6 +66,7 @@ pub struct PlanItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Change {
     pub target: Target,
     pub current: OpValue,
@@ -73,12 +78,14 @@ pub struct Change {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Skipped {
     pub tweak: String,
     pub reason: SkipReason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum SkipReason {
     AlreadySet,
@@ -90,6 +97,7 @@ pub enum SkipReason {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PlanSummary {
     /// Selected tweaks.
     pub count: u32,
@@ -104,6 +112,7 @@ pub struct PlanSummary {
 /// Deselections kept for the next run (B27, B33), the same for guest and
 /// account. Tweak ids, or `<tweak>/<entry>` for one startup app.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct Preferences {
     #[serde(default)]
@@ -111,6 +120,7 @@ pub struct Preferences {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum PlanError {
     /// The UI can only deselect what is in the plan (04 §7).

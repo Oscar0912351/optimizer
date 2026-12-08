@@ -13,9 +13,17 @@ publish = false
 log = "0.4.35"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+specta = { version = "=2.0.0-rc.28", features = ["derive", "time", "serde_json"], optional = true }
+specta-typescript = { version = "=0.0.15", optional = true }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing", "serde"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse"] }
+
+[features]
+# Derives TypeScript types for the app shell (src-tauri), see 01 §6.
+# 64-bit fields (bytes, bits per second, milliseconds, indices) are exported
+# as `number`: every value stays far below 2^53.
+specta = ["dep:specta", "dep:specta-typescript"]
 
 [dependencies.windows]
 version = "0.62"

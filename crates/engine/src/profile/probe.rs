@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// A value the scan read, or the reason it could not be read. Never a guess
 /// and never a default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Probe<T> {
     Known(T),
@@ -13,6 +14,7 @@ pub enum Probe<T> {
 
 /// Why a field is unknown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum UnknownReason {
     /// The source needs administrator rights and the process is not elevated.

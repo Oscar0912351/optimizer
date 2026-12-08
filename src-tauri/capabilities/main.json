@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Main window. Commands are app-defined; no plugin or filesystem access from the UI.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "Main window. Commands are app-defined; the UI may only move, minimise, maximise and close its own window. No plugin or filesystem access.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-close"
+  ]
 }

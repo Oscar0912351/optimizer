@@ -5,15 +5,1472 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
 	/**  Product name and version, as built into the binary. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 *  Closes the app at once. The UI calls it after the user confirmed closing
+	 *  during an apply (05 §7.4); the next start cleans up the run.
+	 */
+	quit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("quit", undefined, options),
+	/**
+	 *  The start-up check and the blocking states (07 §5.1). Cleans up an
+	 *  interrupted run first (05 §7.4).
+	 */
+	startupCheck: (options?: InvokeOptions) => __TAURI_INVOKE<Startup_Serialize>("startup_check", undefined, options),
+	/**
+	 *  The run the one-time task or a second start asked for (05 §8.2), once.
+	 *  Only an id that exists as a run is returned.
+	 */
+	launchRun: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("launch_run", undefined, options),
+	/**
+	 *  Scans this PC (read-only) with progress on `scan://progress`. The result
+	 *  is kept for plans and apply.
+	 */
+	scan: (options?: InvokeOptions) => __TAURI_INVOKE<ScanResult_Serialize>("scan", undefined, options),
+	/**
+	 *  Measures for 30 seconds (06 §4.1) with progress once a second on
+	 *  `measure://progress`. A before measurement is kept and stored in the
+	 *  run when it is applied. `cancel_measure` stops it ("Skip measurement").
+	 */
+	measure: (phase: Phase, options?: InvokeOptions) => __TAURI_INVOKE<Measurement_Serialize>("measure", { phase }, options),
+	cancelMeasure: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_measure", undefined, options),
+	/**  Both plans from the latest scan and the saved deselections (04). */
+	buildPlans: (options?: InvokeOptions) => __TAURI_INVOKE<Plans_Serialize>("build_plans", undefined, options),
+	/**
+	 *  Deselects a tweak (or one startup app as `<tweak>/<entry>`) for future
+	 *  plans, or selects it again (B27, B33).
+	 */
+	setExcluded: (id: string, excluded: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_excluded", { id, excluded }, options),
+	/**
+	 *  Applies a plan from the latest scan (05). `excluded` are tweak ids, or
+	 *  `<tweak>/<entry>` for one startup app; the UI never sends an operation.
+	 *  Progress goes to `apply://progress`. A run that waits for a restart gets
+	 *  the one-time task (B31); `set_reopen_after_restart` turns it off.
+	 */
+	apply: (kind: PlanKind, excluded: string[], options?: InvokeOptions) => __TAURI_INVOKE<Run_Serialize>("apply", { kind, excluded }, options),
+	/**  Stops after the change that is being written (05 §7.4). */
+	cancelApply: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_apply", undefined, options),
+	/**
+	 *  Undoes a run, or only some of its tweaks (05 §10). `force` is "Restore
+	 *  original anyway" for one tweak changed by something else.
+	 */
+	undo: (run: string, only: string[] | null, force: boolean, options?: InvokeOptions) => __TAURI_INVOKE<UndoReport_Serialize>("undo", { run, only, force }, options),
+	/**  Everything the app owns, newest run first (05 §10.1). */
+	undoAll: (options?: InvokeOptions) => __TAURI_INVOKE<UndoReport_Serialize>("undo_all", undefined, options),
+	/**  Every run, newest first. */
+	history: (options?: InvokeOptions) => __TAURI_INVOKE<RunSummary_Serialize[]>("history", undefined, options),
+	/**  One run, as stored. */
+	run: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Run_Serialize | null>("run", { id }, options),
+	/**
+	 *  Restarts Windows without forcing programs to close (05 §8.1). Only
+	 *  after the user's click.
+	 */
+	restartNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_now", undefined, options),
+	/**  Turns the one-time task after the restart on or off (B31). */
+	setReopenAfterRestart: (run: string, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Reopen_Serialize>("set_reopen_after_restart", { run, on }, options),
+	/**
+	 *  Reads a waiting run again after the restart or sign-out (05 §8.3) and
+	 *  removes the one-time task when nothing waits any more.
+	 */
+	confirmRun: (run: string, options?: InvokeOptions) => __TAURI_INVOKE<Confirmation_Serialize>("confirm_run", { run }, options),
+};
+
+/** Events */
+export const events = {
+	appCloseRequested: makeEvent<CloseRequestedEvent, CloseRequestedEvent>("app://close-requested"),
+	appResume: makeEvent<ResumeEvent, ResumeEvent>("app://resume"),
+	applyProgress: makeEvent<ApplyProgressEvent, ApplyProgressEvent>("apply://progress"),
+	measureProgress: makeEvent<MeasureProgressEvent, MeasureProgressEvent>("measure://progress"),
+	scanProgress: makeEvent<ScanProgressEvent, ScanProgressEvent>("scan://progress"),
 };
 
 /* Types */
+export type AntivirusProduct = {
+	name: string,
+	enabled: boolean,
+	is_defender: boolean,
+};
+
 export type AppInfo = {
 	name: string,
 	version: string,
 };
+
+export type ApplyError = { error: "not_elevated" } | { error: "store"; store: StoreError } | { error: "stale_scan"; scan: number; catalog: number } | { error: "pending_reboot"; run: string } | { error: "not_in_plan"; id: string } | { error: "unknown_run"; id: string } | { error: "not_in_run"; run: string; id: string } | { error: "force_needs_one_tweak" } | { error: "not_waiting_for_restart"; run: string };
+
+/**  Sent after each tweak (01 §6 `apply://progress`). */
+export type ApplyProgress = {
+	run: string,
+	tweak: string,
+	/**  1-based. */
+	index: number,
+	total: number,
+	status: ItemStatus,
+};
+
+export type ApplyProgressEvent = ApplyProgress;
+
+export type AppsInfo = {
+	/**  Microsoft Edge is installed for the machine. */
+	edge_installed: Probe<boolean>,
+	/**
+	 *  The package families from the catalogue that are installed for the
+	 *  signed-in user, sorted.
+	 */
+	packages: Probe<string[]>,
+};
+
+export type Arch = "x64" | "arm64" | "x86" | "other";
+
+/**
+ *  Something on the machine that stops a tweak until the user acts
+ *  (04 §11).
+ */
+export type BlockReason = 
+/**
+ *  Tamper Protection is on; the user turns it off in Windows Security
+ *  (B28).
+ */
+"tamper_protection";
+
+/**  The boot the boot times belong to. */
+export type BootInfo = BootInfo_Serialize | BootInfo_Deserialize;
+
+/**  The boot the boot times belong to. */
+export type BootInfo_Deserialize = {
+	started_at: string,
+	kind: Probe<BootKind>,
+};
+
+/**  The boot the boot times belong to. */
+export type BootInfo_Serialize = {
+	started_at: string,
+	kind: Probe<BootKind>,
+};
+
+/**  How Windows started (Kernel-Boot 27, `BootType`). */
+export type BootKind = 
+/**  0x0: a full boot, also every restart. */
+"full" | 
+/**  0x1: fast startup (hybrid boot) after a shutdown. */
+"fast_startup" | 
+/**  0x2: resume from hibernation. */
+"resume";
+
+export type Bus = "nvme" | "sata" | "ata" | "usb" | "scsi" | "sas" | "raid" | "sd" | "mmc" | "ufs" | "virtual" | "storage_spaces" | "other";
+
+export type Change = Change_Serialize | Change_Deserialize;
+
+export type Change_Deserialize = {
+	target: Target_Deserialize,
+	current: OpValue,
+	desired: OpValue,
+	/**
+	 *  Set when the change can be deselected on its own, as each startup
+	 *  app can (04 §9): `<tweak>/<entry>`.
+	 */
+	id?: string | null,
+	selected: boolean,
+};
+
+export type Change_Serialize = {
+	target: Target_Serialize,
+	current: OpValue,
+	desired: OpValue,
+	/**
+	 *  Set when the change can be deselected on its own, as each startup
+	 *  app can (04 §9): `<tweak>/<entry>`.
+	 */
+	id: string | null,
+	selected: boolean,
+};
+
+export type Chassis = "desktop" | "laptop" | "tablet";
+
+/**  The window was asked to close while an apply runs (05 §7.4). */
+export type CloseRequestedEvent = null;
+
+/**
+ *  What a command returns when it fails. The engine's own errors keep
+ *  their shape, so the UI can tell them apart.
+ */
+export type CommandError = { kind: "scan"; error: ScanError } | { kind: "measure"; error: MeasureError } | { kind: "apply"; error: ApplyError } | { kind: "restart"; error: RestartError } | 
+/**  Plans and apply need a scan first. */
+{ kind: "no_scan" } | 
+/**  Another scan, apply, undo or confirmation runs. */
+{ kind: "task_running" } | 
+/**  The background thread stopped unexpectedly. */
+{ kind: "internal"; message: string };
+
+/**  What the measurement was taken under (06 §5). */
+export type Conditions = {
+	power_source: Probe<PowerSource>,
+	/**  Seconds since Windows last started, fast startup included. */
+	uptime_s: Probe<number>,
+	samples_total: number,
+	/**  Samples dropped because of mouse or keyboard input. */
+	samples_discarded: number,
+};
+
+export type Confirmation = Confirmation_Serialize | Confirmation_Deserialize;
+
+export type Confirmation_Deserialize = {
+	restart: Restart,
+	changes: StatusChange[],
+	run: Run_Deserialize,
+};
+
+export type Confirmation_Serialize = {
+	restart: Restart,
+	changes: StatusChange[],
+	run: Run_Serialize,
+};
+
+export type Conversion = "fully_decrypted" | "fully_encrypted" | "encrypting" | "decrypting" | "paused";
+
+export type Cost = "security" | "feature" | "power" | "stability" | "irreversible";
+
+export type CpuInfo = {
+	vendor: CpuVendor,
+	brand: Probe<string>,
+	physical_cores: Probe<number>,
+	logical_processors: Probe<number>,
+	/**  More than one efficiency class, for example P- and E-cores. */
+	hybrid: Probe<boolean>,
+	/**
+	 *  Size of each L3 cache in bytes. Two caches of different sizes on an
+	 *  AMD processor mean an X3D part with two chiplets (04 §5).
+	 */
+	l3_cache_bytes: Probe<number[]>,
+};
+
+export type CpuVendor = "amd" | "intel" | "other";
+
+export type Created = { type: "registry_key"; hive: Hive; key: string } | { type: "power_scheme"; guid: string };
+
+export type DeviceClass = 
+/**
+ *  Network adapters; the keyword applies to every active wired adapter
+ *  whose driver offers it.
+ */
+"net";
+
+export type DiskInfo = {
+	model: Probe<string>,
+	media: Probe<Media>,
+	bus: Probe<Bus>,
+	size_bytes: Probe<number>,
+	/**  Holds the Windows partition. */
+	is_system: Probe<boolean>,
+};
+
+export type DisplayInfo = DisplayInfo_Serialize | DisplayInfo_Deserialize;
+
+export type DisplayInfo_Deserialize = {
+	/**  The monitor's own name from its EDID, for example `VG27AQ`. */
+	name: Probe<string>,
+	/**  Built into the machine (laptop panel). */
+	internal: boolean,
+	primary: Probe<boolean>,
+	mode: Probe<DisplayMode>,
+	/**  Highest refresh rate the display offers at the current resolution. */
+	max_refresh_hz: Probe<number>,
+	/**  Index into `gpus` of the adapter the display runs on. */
+	gpu?: number | null,
+};
+
+export type DisplayInfo_Serialize = {
+	/**  The monitor's own name from its EDID, for example `VG27AQ`. */
+	name: Probe<string>,
+	/**  Built into the machine (laptop panel). */
+	internal: boolean,
+	primary: Probe<boolean>,
+	mode: Probe<DisplayMode>,
+	/**  Highest refresh rate the display offers at the current resolution. */
+	max_refresh_hz: Probe<number>,
+	/**  Index into `gpus` of the adapter the display runs on. */
+	gpu: number | null,
+};
+
+export type DisplayMode = {
+	width: number,
+	height: number,
+	refresh_hz: number,
+};
+
+export type Drive = "system";
+
+export type DriveEncryption = {
+	protection: Protection,
+	conversion: Conversion,
+	/**
+	 *  The drive encrypts itself (eDrive). Software encryption is what costs
+	 *  SSD performance (03 §4.5).
+	 */
+	hardware: Probe<boolean>,
+};
+
+export type Edition = "home" | "pro" | "education" | "enterprise" | "other";
+
+export type Effect = 
+/**  Visible in our own measurement (06). */
+"measured" | 
+/**  Only documented by the source (03 §2.2). */
+"documented";
+
+export type EnvInfo = {
+	virtual_machine: Probe<boolean>,
+	/**  Joined to an Active Directory domain. */
+	domain_joined: Probe<boolean>,
+	/**  Joined to Microsoft Entra ID as a device (not only a work account). */
+	entra_joined: Probe<boolean>,
+	/**  Enrolled in device management (MDM). */
+	mdm_enrolled: Probe<boolean>,
+	/**  Windows' own markers for a restart that is already pending. */
+	reboot_pending: Probe<RebootReason[]>,
+	elevated: boolean,
+	/**
+	 *  The process runs as the signed-in user. False when UAC was approved
+	 *  with another administrator account (01 §5, 08 §3.3).
+	 */
+	process_is_interactive_user: Probe<boolean>,
+};
+
+export type Evidence = "A" | "B";
+
+/**  The readable reasons in 05 §7.3. */
+export type FailReason = "access_denied" | "not_found" | "written_back" | "timeout" | "interrupted" | 
+/**  The value could not be read before or after writing. */
+"unreadable" | 
+/**  The tweak's operations are not the ones in the snapshot (05 §5.3). */
+"catalog_changed" | "not_restorable" | "other";
+
+export type FileSystem = "ntfs";
+
+export type Finding = Finding_Serialize | Finding_Deserialize;
+
+export type Finding_Deserialize = 
+/**  The display runs below its highest refresh rate at this resolution. */
+{ finding: "refresh_below_max"; 
+/**  Index into `displays`. */
+display: number; name?: string | null; current_hz: number; max_hz: number } | 
+/**
+ *  The display is connected to the integrated GPU although the machine
+ *  has a discrete one.
+ */
+{ finding: "display_on_integrated_gpu"; display: number; name?: string | null } | { finding: "system_disk_is_hdd" } | 
+/**
+ *  Only one memory module. Only on desktops; on laptops with soldered
+ *  memory the count is not sure (02 §5).
+ */
+{ finding: "single_memory_module" };
+
+export type Finding_Serialize = 
+/**  The display runs below its highest refresh rate at this resolution. */
+{ finding: "refresh_below_max"; 
+/**  Index into `displays`. */
+display: number; name: string | null; current_hz: number; max_hz: number } | 
+/**
+ *  The display is connected to the integrated GPU although the machine
+ *  has a discrete one.
+ */
+{ finding: "display_on_integrated_gpu"; display: number; name: string | null } | { finding: "system_disk_is_hdd" } | 
+/**
+ *  Only one memory module. Only on desktops; on laptops with soldered
+ *  memory the count is not sure (02 §5).
+ */
+{ finding: "single_memory_module" };
+
+export type FormFactor = "dimm" | "sodimm" | "camm" | 
+/**  Soldered to the board. */
+"chip" | "other";
+
+export type GpuInfo = {
+	vendor: GpuVendor,
+	name: Probe<string>,
+	kind: Probe<GpuKind>,
+	dedicated_memory_bytes: Probe<number>,
+	driver_version: Probe<string>,
+	/**
+	 *  Date of the installed driver. Only its age can be shown; the engine has
+	 *  no network and cannot know whether a newer one exists (02 §5).
+	 */
+	driver_date: Probe<string>,
+	/**
+	 *  The adapter and its driver support hardware-accelerated GPU
+	 *  scheduling (WDDM 2.7 capability, 03 §4.2).
+	 */
+	hags_supported: Probe<boolean>,
+};
+
+export type GpuKind = "integrated" | "discrete";
+
+export type GpuVendor = "amd" | "intel" | "nvidia" | "qualcomm" | "microsoft" | "vmware" | "other";
+
+export type Group = "performance" | 
+/**
+ *  Comfort and clean-up: shown on its own, never counted as an
+ *  improvement (B21).
+ */
+"comfort";
+
+/**
+ *  Which registry hive a value lives in. `user` is the signed-in user's
+ *  hive under `HKEY_USERS\<SID>`, never HKCU (01 §5).
+ */
+export type Hive = "machine" | "user";
+
+/**
+ *  05 §7.2. `Pending` and `Writing` only exist while the run is going:
+ *  `Writing` with a snapshot is what cleanup after an interruption looks for
+ *  (05 §7.4).
+ */
+export type ItemStatus = "pending" | "writing" | "applied" | "pending_reboot" | "pending_sign_out" | "in_progress" | "failed" | "failed_not_restored" | { skipped: SkipCause } | "cancelled" | 
+/**
+ *  Stood as written after applying, but something else changed it back
+ *  (05 §8.3). What still stands is owned and can be undone.
+ */
+"reverted" | 
+/**
+ *  Still written after the restart, but the scan shows it does not work,
+ *  for example VBS still runs (05 §7.2, `effective_when`).
+ */
+"not_effective";
+
+export type MeasureError = { error: "cancelled" };
+
+/**
+ *  Sent when sampling starts, once a second while it runs, and when it
+ *  finishes (01 §7, `measure://progress`).
+ */
+export type MeasureProgress = {
+	step: MeasureStep,
+	remaining_s: number,
+};
+
+/**  Once a second while a measurement runs (06 §4.1). */
+export type MeasureProgressEvent = MeasureProgress;
+
+export type MeasureStatus = "ok" | "disturbed" | "skipped";
+
+export type MeasureStep = 
+/**  Taking the 30 samples. */
+"sampling" | 
+/**  Counting processes and services and reading the boot time. */
+"finishing";
+
+/**  One measurement (06 §8). */
+export type Measurement = Measurement_Serialize | Measurement_Deserialize;
+
+/**  One measurement (06 §8). */
+export type Measurement_Deserialize = {
+	phase: Phase,
+	started_at: string,
+	conditions: Conditions,
+	status: MeasureStatus,
+	/**  One per `MetricId::ALL`, in that order. */
+	metrics: Metric[],
+	/**  The boot the boot metrics belong to. */
+	boot: Probe<BootInfo_Deserialize>,
+};
+
+/**  One measurement (06 §8). */
+export type Measurement_Serialize = {
+	phase: Phase,
+	started_at: string,
+	conditions: Conditions,
+	status: MeasureStatus,
+	/**  One per `MetricId::ALL`, in that order. */
+	metrics: Metric[],
+	/**  The boot the boot metrics belong to. */
+	boot: Probe<BootInfo_Serialize>,
+};
+
+export type Measurements = Measurements_Serialize | Measurements_Deserialize;
+
+export type Measurements_Deserialize = {
+	before?: Measurement_Deserialize | null,
+	after?: Measurement_Deserialize | null,
+};
+
+export type Measurements_Serialize = {
+	before: Measurement_Serialize | null,
+	after: Measurement_Serialize | null,
+};
+
+export type Media = "ssd" | "hdd";
+
+export type MemoryInfo = {
+	/**  Memory Windows can use. */
+	total_bytes: Probe<number>,
+	/**  Populated slots only. */
+	modules: Probe<MemoryModule[]>,
+};
+
+export type MemoryKind = "ddr3" | "ddr4" | "ddr5" | "lpddr3" | "lpddr4" | "lpddr5" | "other";
+
+export type MemoryModule = {
+	size_bytes: number,
+	kind: Probe<MemoryKind>,
+	form_factor: Probe<FormFactor>,
+	/**  Highest speed the module supports, in MT/s. */
+	speed_mts: Probe<number>,
+	/**  Speed the firmware runs it at, in MT/s. */
+	configured_speed_mts: Probe<number>,
+};
+
+export type Metric = {
+	id: MetricId,
+	value: Probe<MetricValue>,
+};
+
+/**  The metrics of 06 §3. Every one is better lower. */
+export type MetricId = 
+/**  Processor utility in %. */
+"cpu_idle" | 
+/**  DPC time in %. */
+"dpc" | 
+/**  Interrupt time in %. */
+"interrupt" | 
+/**  Memory in use in MB. */
+"mem_used" | 
+/**  Running processes. */
+"processes" | 
+/**  Running Win32 services. */
+"services" | 
+/**  Boot time in seconds. */
+"boot_total" | 
+/**  Boot time until the desktop shows, in seconds. */
+"boot_main" | 
+/**  From the desktop until the machine has settled, in seconds. */
+"boot_post";
+
+/**  For counts and boot times the three are equal. */
+export type MetricValue = {
+	median: number | null,
+	p25: number | null,
+	p75: number | null,
+};
+
+export type NetAdapter = {
+	kind: NetKind,
+	/**
+	 *  The adapter's model, for example `Intel(R) Ethernet Controller I225-V`.
+	 *  The user-editable alias is not read.
+	 */
+	name: Probe<string>,
+	link_speed_bps: Probe<number>,
+	/**
+	 *  Standardized advanced-property keywords the driver offers, for
+	 *  example `*EEE` or `*InterruptModeration` (03 §4.4, kilde 20).
+	 */
+	keywords: Probe<string[]>,
+};
+
+export type NetKind = "wired" | "wireless" | "mobile";
+
+export type OpError = {
+	op: number,
+	phase: OpPhase,
+	/**  Windows' error code, 0 when there is none. */
+	code: number,
+	reason: FailReason,
+	/**  For logs and support. */
+	message: string,
+};
+
+export type OpPhase = "write" | "verify" | "restore";
+
+/**
+ *  One expanded operation before it was written (05 §5.1). The place to
+ *  restore always comes from the catalogue; `target` only narrows it to the
+ *  instance (05 §11) and is checked against the catalogue before use.
+ */
+export type OpSnapshot = OpSnapshot_Serialize | OpSnapshot_Deserialize;
+
+/**
+ *  One expanded operation before it was written (05 §5.1). The place to
+ *  restore always comes from the catalogue; `target` only narrows it to the
+ *  instance (05 §11) and is checked against the catalogue before use.
+ */
+export type OpSnapshot_Deserialize = {
+	/**  Index into the tweak's operations in the catalogue. */
+	op: number,
+	/**  The operation's type when the snapshot was taken (05 §5.3). */
+	kind: string,
+	target: Target_Deserialize,
+	/**  The raw value, as restore writes it back. */
+	before: OpValue,
+	written: OpValue,
+	/**  What the write creates, removed again by restore. */
+	created: Created[],
+};
+
+/**
+ *  One expanded operation before it was written (05 §5.1). The place to
+ *  restore always comes from the catalogue; `target` only narrows it to the
+ *  instance (05 §11) and is checked against the catalogue before use.
+ */
+export type OpSnapshot_Serialize = {
+	/**  Index into the tweak's operations in the catalogue. */
+	op: number,
+	/**  The operation's type when the snapshot was taken (05 §5.3). */
+	kind: string,
+	target: Target_Serialize,
+	/**  The raw value, as restore writes it back. */
+	before: OpValue,
+	written: OpValue,
+	/**  What the write creates, removed again by restore. */
+	created: Created[],
+};
+
+/**  One expanded operation: where, what is there, what is wanted. */
+export type OpStatus = OpStatus_Serialize | OpStatus_Deserialize;
+
+/**  One expanded operation: where, what is there, what is wanted. */
+export type OpStatus_Deserialize = {
+	target: Target_Deserialize,
+	current: OpValue,
+	desired: OpValue,
+	matches: boolean,
+};
+
+/**  One expanded operation: where, what is there, what is wanted. */
+export type OpStatus_Serialize = {
+	target: Target_Serialize,
+	current: OpValue,
+	desired: OpValue,
+	matches: boolean,
+};
+
+/**
+ *  A value an operation reads or wants. Registry values keep their type so a
+ *  snapshot can restore them exactly (05 §9).
+ */
+export type OpValue = { kind: "absent" } | { kind: "dword"; value: number } | { kind: "qword"; value: number } | { kind: "string"; value: string } | { kind: "expand_string"; value: string } | { kind: "multi_string"; value: string[] } | { kind: "binary"; value: number[] } | 
+/**
+ *  Text that is not a whole registry value: a string field or a
+ *  device keyword.
+ */
+{ kind: "text"; value: string } | 
+/**  A lower-case GUID without braces. */
+{ kind: "guid"; value: string } | { kind: "bool"; value: boolean } | 
+/**  An installed package by its full name. */
+{ kind: "package"; value: string };
+
+export type OsInfo = {
+	build: number,
+	/**  Update build revision, the number after the dot in 26100.xxxx. */
+	ubr: Probe<number>,
+	/**  Version name such as `24H2`. */
+	display_version: Probe<string>,
+	/**  `EditionID` as Windows stores it, for example `Professional` or `Core`. */
+	edition_id: Probe<string>,
+	edition: Probe<Edition>,
+	product_type: ProductType,
+	arch: Arch,
+};
+
+/**  `GUID_POWERSCHEME_PERSONALITY` of a scheme. */
+export type Personality = "power_saver" | "high_performance" | "balanced";
+
+export type Phase = "before" | "after";
+
+export type Plan = Plan_Serialize | Plan_Deserialize;
+
+export type PlanItem = PlanItem_Serialize | PlanItem_Deserialize;
+
+export type PlanItem_Deserialize = {
+	tweak: string,
+	group: Group,
+	selected: boolean,
+	costs: Cost[],
+	reboot: Reboot,
+	effect: Effect,
+	evidence: Evidence,
+	/**  Not locked yet; only in development builds (09 fase 3). */
+	candidate: boolean,
+	/**  Only what is not already as wanted (04 §4). */
+	changes: Change_Deserialize[],
+};
+
+export type PlanItem_Serialize = {
+	tweak: string,
+	group: Group,
+	selected: boolean,
+	costs: Cost[],
+	reboot: Reboot,
+	effect: Effect,
+	evidence: Evidence,
+	/**  Not locked yet; only in development builds (09 fase 3). */
+	candidate: boolean,
+	/**  Only what is not already as wanted (04 §4). */
+	changes: Change_Serialize[],
+};
+
+export type PlanKind = "optimized" | "all_in";
+
+export type PlanSummary = {
+	/**  Selected tweaks. */
+	count: number,
+	/**  Selected changes, startup apps counted one by one. */
+	changes: number,
+	per_cost: Partial<{ [key in Cost]: number }>,
+	reboot: Reboot,
+	/**  Always shown by name before confirming (04 §8). */
+	irreversible: string[],
+};
+
+export type Plan_Deserialize = {
+	kind: PlanKind,
+	items: PlanItem_Deserialize[],
+	skipped: Skipped[],
+	summary: PlanSummary,
+};
+
+export type Plan_Serialize = {
+	kind: PlanKind,
+	items: PlanItem_Serialize[],
+	skipped: Skipped[],
+	summary: PlanSummary,
+};
+
+export type Plans = Plans_Serialize | Plans_Deserialize;
+
+export type Plans_Deserialize = {
+	scan_id: string,
+	catalog_version: number,
+	optimized: Plan_Deserialize,
+	all_in: Plan_Deserialize,
+	/**
+	 *  All in changes nothing beyond Optimized; the UI says so instead of
+	 *  showing two different plans (04 §11).
+	 */
+	all_in_adds_nothing: boolean,
+	/**  Manual findings (02 §5); not part of either plan. */
+	checklist: Finding_Deserialize[],
+};
+
+export type Plans_Serialize = {
+	scan_id: string,
+	catalog_version: number,
+	optimized: Plan_Serialize,
+	all_in: Plan_Serialize,
+	/**
+	 *  All in changes nothing beyond Optimized; the UI says so instead of
+	 *  showing two different plans (04 §11).
+	 */
+	all_in_adds_nothing: boolean,
+	/**  Manual findings (02 §5); not part of either plan. */
+	checklist: Finding_Serialize[],
+};
+
+export type PlatformRole = "desktop" | "mobile" | "workstation" | "slate" | "server" | "other";
+
+export type PowerInfo = {
+	source: Probe<PowerSource>,
+	has_battery: Probe<boolean>,
+	active_scheme: Probe<PowerScheme>,
+	schemes: Probe<PowerScheme[]>,
+	/**
+	 *  Modern Standby (S0 low power idle). Such machines only allow Balanced
+	 *  and plans derived from it (03 §4).
+	 */
+	modern_standby: Probe<boolean>,
+	platform_role: Probe<PlatformRole>,
+};
+
+export type PowerScheme = {
+	/**  Lower-case GUID without braces. */
+	guid: string,
+	name: Probe<string>,
+	/**
+	 *  The base plan Windows considers the scheme derived from. A copy of
+	 *  Balanced keeps `balanced` (03 §4.1).
+	 */
+	personality: Probe<Personality>,
+};
+
+export type PowerSource = "ac" | "battery";
+
+export type PowerSourceKind = 
+/**  Only the setting for mains power; battery life is not touched (03 §4.1). */
+"ac";
+
+/**
+ *  A value the scan read, or the reason it could not be read. Never a guess
+ *  and never a default.
+ */
+export type Probe<T> = ({ known: T }) & { unknown?: never } | ({ unknown: UnknownReason }) & { known?: never };
+
+export type ProductType = "workstation" | "server" | "domain_controller";
+
+export type Protection = "off" | "on" | "locked";
+
+export type Reboot = "none" | "sign_out" | "required";
+
+export type RebootReason = 
+/**  Component Based Servicing (Windows updates and features). */
+"component_servicing" | "windows_update" | 
+/**  Files queued to be replaced at the next start. */
+"file_renames";
+
+/**  The one-time task after a restart (B31, 05 §8.2) and why there is none. */
+export type Reopen = Reopen_Serialize | Reopen_Deserialize;
+
+export type ReopenState = 
+/**  The task waits for the user's next sign-in. */
+"scheduled" | 
+/**  The user turned it off before restarting. */
+"turned_off" | 
+/**
+ *  Ordinary users can change the app's file, so the task would start
+ *  their file elevated. Not created.
+ */
+"unsafe_location" | 
+/**
+ *  UAC was approved with another account than the signed-in user's. The
+ *  task cannot start elevated for that user. Not created.
+ */
+"other_account" | 
+/**  Windows refused to create or remove the task. */
+"failed" | 
+/**  Removed after the restart, or because the run was undone. */
+"removed";
+
+/**  The one-time task after a restart (B31, 05 §8.2) and why there is none. */
+export type Reopen_Deserialize = {
+	state: ReopenState,
+	at: string,
+	/**  The task deletes itself then, whether it ran or not. */
+	expires_at: string | null,
+	/**  For logs and support. */
+	detail?: string | null,
+};
+
+/**  The one-time task after a restart (B31, 05 §8.2) and why there is none. */
+export type Reopen_Serialize = {
+	state: ReopenState,
+	at: string,
+	/**  The task deletes itself then, whether it ran or not. */
+	expires_at: string | null,
+	/**  For logs and support. */
+	detail: string | null,
+};
+
+/**  Whether the machine has restarted since the run finished (05 §8.3). */
+export type Restart = 
+/**  A full boot since the run finished. */
+{ restart: "done" } | 
+/**
+ *  Windows was shut down and started with fast startup, or resumed,
+ *  which does not finish the changes. Only a restart does (05 §8.1).
+ */
+{ restart: "not_full" } | 
+/**  Windows has not started since. */
+{ restart: "waiting" } | 
+/**  The event log could not be read, and the kernel has not restarted. */
+{ restart: "unknown"; reason: UnknownReason };
+
+export type RestartError = {
+	message: string,
+};
+
+export type RestoreOutcome = "created" | 
+/**  Windows returned a point from the last 24 hours instead (05 §4). */
+"reused" | 
+/**  System Protection is off. */
+"disabled" | "failed";
+
+export type RestorePoint = RestorePoint_Serialize | RestorePoint_Deserialize;
+
+export type RestorePoint_Deserialize = {
+	outcome: RestoreOutcome,
+	sequence?: number | null,
+	created_at: string | null,
+	/**  Windows' error code for `Disabled` and `Failed`. */
+	code?: number | null,
+	/**
+	 *  How long Windows took to answer; it counts towards the one minute
+	 *  (05 §4).
+	 */
+	duration_ms?: number | null,
+};
+
+export type RestorePoint_Serialize = {
+	outcome: RestoreOutcome,
+	sequence: number | null,
+	created_at: string | null,
+	/**  Windows' error code for `Disabled` and `Failed`. */
+	code: number | null,
+	/**
+	 *  How long Windows took to answer; it counts towards the one minute
+	 *  (05 §4).
+	 */
+	duration_ms: number | null,
+};
+
+/**
+ *  A second start passed a run id, for example from the one-time task
+ *  (08 §6.1). The UI runs the start-up check again.
+ */
+export type ResumeEvent = {
+	run: string,
+};
+
+export type Run = Run_Serialize | Run_Deserialize;
+
+export type RunItem = RunItem_Serialize | RunItem_Deserialize;
+
+export type RunItem_Deserialize = {
+	tweak: string,
+	/**  1 reversible, 2 long-running, 3 irreversible (05 §6). */
+	phase: number,
+	status: ItemStatus,
+	snapshot?: Snapshot_Deserialize | null,
+	error?: OpError | null,
+};
+
+export type RunItem_Serialize = {
+	tweak: string,
+	/**  1 reversible, 2 long-running, 3 irreversible (05 §6). */
+	phase: number,
+	status: ItemStatus,
+	snapshot: Snapshot_Serialize | null,
+	error: OpError | null,
+};
+
+export type RunState = "applying" | "pending_reboot" | "completed" | 
+/**  The app stopped in the middle; cleaned up at the next start (05 §7.4). */
+"interrupted";
+
+/**  One line in the history (01 §6). */
+export type RunSummary = RunSummary_Serialize | RunSummary_Deserialize;
+
+/**  One line in the history (01 §6). */
+export type RunSummary_Deserialize = {
+	id: string,
+	plan: PlanKind,
+	started_at: string,
+	state: RunState,
+	applied: number,
+	pending: number,
+	failed: number,
+	skipped: number,
+	reverted: number,
+	not_effective: number,
+	undone: number,
+	restore_point?: RestoreOutcome | null,
+};
+
+/**  One line in the history (01 §6). */
+export type RunSummary_Serialize = {
+	id: string,
+	plan: PlanKind,
+	started_at: string,
+	state: RunState,
+	applied: number,
+	pending: number,
+	failed: number,
+	skipped: number,
+	reverted: number,
+	not_effective: number,
+	undone: number,
+	restore_point: RestoreOutcome | null,
+};
+
+export type Run_Deserialize = {
+	/**  Sortable by time: the start in nanoseconds since 1970, as 16 hex digits. */
+	id: string,
+	schema: number,
+	plan: PlanKind,
+	scan_id: string,
+	catalog_version: number,
+	started_at: string,
+	finished_at: string | null,
+	state: RunState,
+	/**  `None` until the run has tried to create one (05 §4). */
+	restore_point?: RestorePoint_Deserialize | null,
+	/**  In the order they are applied (05 §6). */
+	items: RunItem_Deserialize[],
+	measurements?: Measurements_Deserialize,
+	/**  Undo is written into the run it undoes (05 §12). */
+	undo?: UndoRecord_Deserialize[],
+	/**
+	 *  When the run was read again after the restart it waited for
+	 *  (05 §8.3).
+	 */
+	confirmed_at?: string | null,
+	/**  The one-time task that opens the app after the restart (05 §8.2). */
+	reopen?: Reopen_Deserialize | null,
+};
+
+export type Run_Serialize = {
+	/**  Sortable by time: the start in nanoseconds since 1970, as 16 hex digits. */
+	id: string,
+	schema: number,
+	plan: PlanKind,
+	scan_id: string,
+	catalog_version: number,
+	started_at: string,
+	finished_at: string | null,
+	state: RunState,
+	/**  `None` until the run has tried to create one (05 §4). */
+	restore_point: RestorePoint_Serialize | null,
+	/**  In the order they are applied (05 §6). */
+	items: RunItem_Serialize[],
+	measurements: Measurements_Serialize,
+	/**  Undo is written into the run it undoes (05 §12). */
+	undo: UndoRecord_Serialize[],
+	/**
+	 *  When the run was read again after the restart it waited for
+	 *  (05 §8.3).
+	 */
+	confirmed_at: string | null,
+	/**  The one-time task that opens the app after the restart (05 §8.2). */
+	reopen: Reopen_Serialize | null,
+};
+
+export type ScanError = 
+/**  The machine is not supported; nothing else was scanned (02 §2). */
+{ error: "unsupported"; reasons: Unsupported[] } | 
+/**  The Windows version itself could not be read. */
+{ error: "version"; reason: UnknownReason };
+
+/**  Sent when a step starts. `completed` steps of `total` are done. */
+export type ScanProgress = {
+	step: ScanStep,
+	completed: number,
+	total: number,
+};
+
+export type ScanProgressEvent = ScanProgress;
+
+/**
+ *  A scan with tweak state (01 §6). Plans are built from it, and `apply`
+ *  recomputes them from the same scan (04 §12).
+ */
+export type ScanResult = ScanResult_Serialize | ScanResult_Deserialize;
+
+/**
+ *  A scan with tweak state (01 §6). Plans are built from it, and `apply`
+ *  recomputes them from the same scan (04 §12).
+ */
+export type ScanResult_Deserialize = {
+	/**  Identifies the scan a plan belongs to. */
+	scan_id: string,
+	catalog_version: number,
+	/**  The whole scan, tweak state included (02 §8: at most 5 seconds). */
+	duration_ms: number,
+	profile: SystemProfile_Deserialize,
+	states: TweakStatus_Deserialize[],
+};
+
+/**
+ *  A scan with tweak state (01 §6). Plans are built from it, and `apply`
+ *  recomputes them from the same scan (04 §12).
+ */
+export type ScanResult_Serialize = {
+	/**  Identifies the scan a plan belongs to. */
+	scan_id: string,
+	catalog_version: number,
+	/**  The whole scan, tweak state included (02 §8: at most 5 seconds). */
+	duration_ms: number,
+	profile: SystemProfile_Serialize,
+	states: TweakStatus_Serialize[],
+};
+
+/**
+ *  Steps reported while scanning (02 §8). The last, tweak state, is
+ *  reported by `crate::scan::scan`.
+ */
+export type ScanStep = "windows" | "cpu" | "memory" | "storage" | "gpu_and_displays" | "network" | "power" | "security" | "tweak_state";
+
+export type SecureBoot = "on" | "off" | 
+/**  Legacy BIOS boot, or firmware without Secure Boot. */
+"unsupported";
+
+export type SecurityInfo = {
+	/**
+	 *  Read from Defender's documented status class, not from the registry
+	 *  value under `Windows Defender\Features` (02 §3.2).
+	 */
+	tamper_protection: Probe<boolean>,
+	realtime_protection: Probe<boolean>,
+	/**  Defender's running mode, for example `Normal` or `Passive Mode`. */
+	defender_mode: Probe<string>,
+	/**  Antivirus products registered with Windows Security. */
+	antivirus: Probe<AntivirusProduct[]>,
+	vbs: Probe<VbsStatus>,
+	memory_integrity_running: Probe<boolean>,
+	uac: UacInfo,
+	system_drive_encryption: Probe<DriveEncryption>,
+	secure_boot: Probe<SecureBoot>,
+};
+
+export type SkipCause = "already_set" | ({ unknown: UnknownReason }) & { requires_failed?: never } | 
+/**  A tweak it requires failed or was skipped (05 §7.3). */
+({ requires_failed: string }) & { unknown?: never };
+
+export type SkipReason = "already_set" | "not_applicable" | ({ unknown: UnknownReason }) & { blocked?: never; replaced?: never; requires_missing?: never } | ({ replaced: string }) & { blocked?: never; requires_missing?: never; unknown?: never } | ({ requires_missing: string }) & { blocked?: never; replaced?: never; unknown?: never } | ({ blocked: BlockReason }) & { replaced?: never; requires_missing?: never; unknown?: never };
+
+export type Skipped = {
+	tweak: string,
+	reason: SkipReason,
+};
+
+export type Snapshot = Snapshot_Serialize | Snapshot_Deserialize;
+
+export type Snapshot_Deserialize = {
+	taken_at: string,
+	ops: OpSnapshot_Deserialize[],
+};
+
+export type Snapshot_Serialize = {
+	taken_at: string,
+	ops: OpSnapshot_Serialize[],
+};
+
+/**  Where the app starts. Every state but `Ready` is a screen of its own. */
+export type Startup = Startup_Serialize | Startup_Deserialize;
+
+/**  A startup app as Windows lists it (04 §9). */
+export type StartupEntry = StartupEntry_Serialize | StartupEntry_Deserialize;
+
+/**  A startup app as Windows lists it (04 §9). */
+export type StartupEntry_Deserialize = {
+	/**
+	 *  Stable within the machine: `<location>:<name>`. Used to deselect one
+	 *  entry (`background.startup-apps/<id>`).
+	 */
+	id: string,
+	name: string,
+	location: StartupLocation,
+	/**  The verified signer of the program, when it has one. */
+	publisher?: string | null,
+};
+
+/**  A startup app as Windows lists it (04 §9). */
+export type StartupEntry_Serialize = {
+	/**
+	 *  Stable within the machine: `<location>:<name>`. Used to deselect one
+	 *  entry (`background.startup-apps/<id>`).
+	 */
+	id: string,
+	name: string,
+	location: StartupLocation,
+	/**  The verified signer of the program, when it has one. */
+	publisher: string | null,
+};
+
+export type StartupLocation = "run_user" | "run_machine" | "run_machine32" | "folder_user" | "folder_common";
+
+/**  Where the app starts. Every state but `Ready` is a screen of its own. */
+export type Startup_Deserialize = 
+/**  The Windows version itself could not be read. */
+{ state: "version_unknown"; reason: UnknownReason } | 
+/**  Not Windows 11 24H2 x64 workstation (02 §2). */
+{ state: "unsupported"; os: OsInfo; reasons: Unsupported[] } | 
+/**  The process is not elevated (01 §5). */
+{ state: "not_elevated"; os: OsInfo } | 
+/**  The data folder cannot be trusted or read (05 §11). */
+{ state: "data_folder"; error: StoreError } | 
+/**  Another apply or undo holds the lock, perhaps `ossi-opt` (05 §3). */
+{ state: "busy" } | 
+/**
+ *  Cleaning up an interrupted run, or reading which run waits, failed;
+ *  nothing else may run. The message is the engine's own error text.
+ */
+{ state: "recovery_failed"; message: string } | 
+/**  Interrupted runs were cleaned up (05 §7.4), newest first. */
+{ state: "recovered"; os: OsInfo; runs: RunSummary_Deserialize[] } | 
+/**  A run still waits for a restart, a sign-out or Windows (05 §3, §8.3). */
+{ state: "waiting"; os: OsInfo; run: Run_Deserialize } | { state: "ready"; os: OsInfo; last?: RunSummary_Deserialize | null };
+
+/**  Where the app starts. Every state but `Ready` is a screen of its own. */
+export type Startup_Serialize = 
+/**  The Windows version itself could not be read. */
+{ state: "version_unknown"; reason: UnknownReason } | 
+/**  Not Windows 11 24H2 x64 workstation (02 §2). */
+{ state: "unsupported"; os: OsInfo; reasons: Unsupported[] } | 
+/**  The process is not elevated (01 §5). */
+{ state: "not_elevated"; os: OsInfo } | 
+/**  The data folder cannot be trusted or read (05 §11). */
+{ state: "data_folder"; error: StoreError } | 
+/**  Another apply or undo holds the lock, perhaps `ossi-opt` (05 §3). */
+{ state: "busy" } | 
+/**
+ *  Cleaning up an interrupted run, or reading which run waits, failed;
+ *  nothing else may run. The message is the engine's own error text.
+ */
+{ state: "recovery_failed"; message: string } | 
+/**  Interrupted runs were cleaned up (05 §7.4), newest first. */
+{ state: "recovered"; os: OsInfo; runs: RunSummary_Serialize[] } | 
+/**  A run still waits for a restart, a sign-out or Windows (05 §3, §8.3). */
+{ state: "waiting"; os: OsInfo; run: Run_Serialize } | { state: "ready"; os: OsInfo; last: RunSummary_Serialize | null };
+
+/**  One item whose status changed. */
+export type StatusChange = {
+	tweak: string,
+	from: ItemStatus,
+	to: ItemStatus,
+};
+
+export type StorageInfo = {
+	disks: Probe<DiskInfo[]>,
+	system_drive_free_bytes: Probe<number>,
+	system_drive_total_bytes: Probe<number>,
+};
+
+export type StoreError = 
+/**
+ *  The folder exists but is not ours; the engine neither applies nor
+ *  restores (05 §11).
+ */
+{ error: "not_trusted"; path: string; why: string } | 
+/**  Creating the folder needs elevation. */
+{ error: "needs_elevation" } | 
+/**  Another apply or undo is running, perhaps from `ossi-opt` (05 §3). */
+{ error: "busy" } | { error: "io"; path: string; action: string; message: string } | { error: "corrupt"; path: string; message: string };
+
+/**
+ *  Everything the scan knows about the machine (02 §6). Fields that can be
+ *  missing are `Probe`s. Contains no computer name, user name, serial
+ *  number, MAC or IP address (02 §7).
+ */
+export type SystemProfile = SystemProfile_Serialize | SystemProfile_Deserialize;
+
+/**
+ *  Everything the scan knows about the machine (02 §6). Fields that can be
+ *  missing are `Probe`s. Contains no computer name, user name, serial
+ *  number, MAC or IP address (02 §7).
+ */
+export type SystemProfile_Deserialize = {
+	schema: number,
+	scanned_at: string,
+	duration_ms: number,
+	os: OsInfo,
+	cpu: CpuInfo,
+	gpus: Probe<GpuInfo[]>,
+	displays: Probe<DisplayInfo_Deserialize[]>,
+	memory: MemoryInfo,
+	storage: StorageInfo,
+	network: Probe<NetAdapter[]>,
+	power: PowerInfo,
+	chassis: Probe<Chassis>,
+	security: SecurityInfo,
+	environment: EnvInfo,
+	apps: AppsInfo,
+};
+
+/**
+ *  Everything the scan knows about the machine (02 §6). Fields that can be
+ *  missing are `Probe`s. Contains no computer name, user name, serial
+ *  number, MAC or IP address (02 §7).
+ */
+export type SystemProfile_Serialize = {
+	schema: number,
+	scanned_at: string,
+	duration_ms: number,
+	os: OsInfo,
+	cpu: CpuInfo,
+	gpus: Probe<GpuInfo[]>,
+	displays: Probe<DisplayInfo_Serialize[]>,
+	memory: MemoryInfo,
+	storage: StorageInfo,
+	network: Probe<NetAdapter[]>,
+	power: PowerInfo,
+	chassis: Probe<Chassis>,
+	security: SecurityInfo,
+	environment: EnvInfo,
+	apps: AppsInfo,
+};
+
+/**
+ *  Where a read or a change happens, expanded per instance. Shown on the
+ *  plan line (04 §3).
+ */
+export type Target = Target_Serialize | Target_Deserialize;
+
+/**
+ *  Where a read or a change happens, expanded per instance. Shown on the
+ *  plan line (04 §3).
+ */
+export type Target_Deserialize = ({ type: "registry"; hive: Hive; key: string; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; instance?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "registry_field"; hive: Hive; key: string; name: string; field: string }) & { adapter?: never; class?: never; drive?: never; family?: never; filesystem?: never; instance?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "power_mode"; source: PowerSourceKind }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never } | ({ type: "active_power_scheme" }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "device"; class: DeviceClass; 
+/**  The driver's subkey under the device class, for example `0001`. */
+instance: string; adapter: Probe<string>; keyword: string }) & { drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; key?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "scheduled_task"; path: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; setting?: never; source?: never } | ({ type: "volume"; setting: VolumeSettingKind; filesystem: FileSystem }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; source?: never } | ({ type: "defender_preference"; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "optional_feature"; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; path?: never; setting?: never; source?: never } | {
+	type: "startup_entry",
+} & StartupEntry_Deserialize | ({ type: "app_package"; family: string }) & { adapter?: never; class?: never; drive?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "disk_encryption"; drive: Drive }) & { adapter?: never; class?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never };
+
+/**
+ *  Where a read or a change happens, expanded per instance. Shown on the
+ *  plan line (04 §3).
+ */
+export type Target_Serialize = ({ type: "registry"; hive: Hive; key: string; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; instance?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "registry_field"; hive: Hive; key: string; name: string; field: string }) & { adapter?: never; class?: never; drive?: never; family?: never; filesystem?: never; instance?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "power_mode"; source: PowerSourceKind }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never } | ({ type: "active_power_scheme" }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "device"; class: DeviceClass; 
+/**  The driver's subkey under the device class, for example `0001`. */
+instance: string; adapter: Probe<string>; keyword: string }) & { drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; key?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "scheduled_task"; path: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; setting?: never; source?: never } | ({ type: "volume"; setting: VolumeSettingKind; filesystem: FileSystem }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; source?: never } | ({ type: "defender_preference"; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; path?: never; setting?: never; source?: never } | ({ type: "optional_feature"; name: string }) & { adapter?: never; class?: never; drive?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; path?: never; setting?: never; source?: never } | {
+	type: "startup_entry",
+} & StartupEntry_Serialize | ({ type: "app_package"; family: string }) & { adapter?: never; class?: never; drive?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never } | ({ type: "disk_encryption"; drive: Drive }) & { adapter?: never; class?: never; family?: never; field?: never; filesystem?: never; hive?: never; instance?: never; key?: never; keyword?: never; name?: never; path?: never; setting?: never; source?: never };
+
+export type TweakState = 
+/**  Every operation already stands as wanted. */
+"applied" | 
+/**  None does. */
+"not_applied" | 
+/**  Some do. */
+"partial" | 
+/**
+ *  `applies_when` is not met, or there is nothing to change on this
+ *  machine (for example no startup apps).
+ */
+"not_applicable" | 
+/**
+ *  An operation could not be read, or the condition rests on an
+ *  unknown field.
+ */
+{ unknown: UnknownReason };
+
+export type TweakStatus = TweakStatus_Serialize | TweakStatus_Deserialize;
+
+export type TweakStatus_Deserialize = {
+	tweak: string,
+	state: TweakState,
+	/**  Empty unless the operations were read. */
+	ops: OpStatus_Deserialize[],
+};
+
+export type TweakStatus_Serialize = {
+	tweak: string,
+	state: TweakState,
+	/**  Empty unless the operations were read. */
+	ops: OpStatus_Serialize[],
+};
+
+export type UacInfo = {
+	enabled: Probe<boolean>,
+	/**
+	 *  `ConsentPromptBehaviorAdmin`: 0 elevates without asking, 5 is the
+	 *  Windows default.
+	 */
+	admin_prompt: Probe<number>,
+	secure_desktop: Probe<boolean>,
+};
+
+export type UndoItem = UndoItem_Serialize | UndoItem_Deserialize;
+
+export type UndoItem_Deserialize = {
+	run: string,
+	tweak: string,
+	status: UndoStatus,
+	error?: OpError | null,
+};
+
+export type UndoItem_Serialize = {
+	run: string,
+	tweak: string,
+	status: UndoStatus,
+	error: OpError | null,
+};
+
+export type UndoRecord = UndoRecord_Serialize | UndoRecord_Deserialize;
+
+export type UndoRecord_Deserialize = {
+	at: string,
+	tweak: string,
+	status: UndoStatus,
+	/**  The snapshot operations the app no longer owns after this record. */
+	released: number[],
+	error?: OpError | null,
+};
+
+export type UndoRecord_Serialize = {
+	at: string,
+	tweak: string,
+	status: UndoStatus,
+	/**  The snapshot operations the app no longer owns after this record. */
+	released: number[],
+	error: OpError | null,
+};
+
+export type UndoReport = UndoReport_Serialize | UndoReport_Deserialize;
+
+export type UndoReport_Deserialize = {
+	items: UndoItem_Deserialize[],
+	/**  The strongest need among what was restored (05 §10.2). */
+	reboot: Reboot,
+};
+
+export type UndoReport_Serialize = {
+	items: UndoItem_Serialize[],
+	/**  The strongest need among what was restored (05 §10.2). */
+	reboot: Reboot,
+};
+
+/**
+ *  05 §10.2, plus `ChangedByOthers` for ownership closed by a later run
+ *  (05 §5.2).
+ */
+export type UndoStatus = "restored" | "restored_pending_reboot" | "drifted" | "not_restorable" | "failed" | "changed_by_others";
+
+/**  Why a field is unknown. */
+export type UnknownReason = 
+/**  The source needs administrator rights and the process is not elevated. */
+"needs_elevation" | 
+/**  The machine, its firmware or its Windows edition does not provide the value. */
+"not_supported" | 
+/**
+ *  Windows has not recorded the value (yet), e.g. an empty event log or
+ *  a boot whose event is written only once the machine has settled.
+ */
+"not_recorded" | 
+/**
+ *  The value belongs to the signed-in user, and the process runs as
+ *  another account (UAC approved with another administrator, 01 §5).
+ */
+"other_user" | 
+/**  The user skipped the measurement (06 §4.1). */
+"skipped" | 
+/**  The source failed. The text is for logs and support, not for decisions. */
+{ failed: string };
+
+/**  Why the machine is not supported. The scan stops when any applies. */
+export type Unsupported = { reason: "build_too_old"; build: number; minimum: number } | { reason: "not_x64"; arch: Arch } | { reason: "server" };
+
+export type VbsStatus = "off" | "enabled_not_running" | "running";
+
+export type VolumeSettingKind = 
+/**
+ *  TRIM: delete notifications to the drive (`fsutil behavior
+ *  DisableDeleteNotify`, 03 kilde 33). `enabled` means TRIM is on.
+ */
+"delete_notify";
+
+/* Tauri Specta runtime */
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
+}

@@ -92,6 +92,7 @@ pub trait RestorePoints {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum ApplyError {
     #[error("the engine only writes when it runs elevated")]
@@ -130,6 +131,7 @@ impl From<PlanError> for ApplyError {
 
 /// Shown before confirming; neither stops the run (05 §3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "warning", rename_all = "snake_case")]
 pub enum Warning {
     /// Windows waits for a restart of its own.
@@ -159,6 +161,7 @@ pub fn warnings(profile: &SystemProfile) -> Vec<Warning> {
 
 /// Sent after each tweak (01 §6 `apply://progress`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ApplyProgress {
     pub run: String,
     pub tweak: String,
@@ -756,6 +759,7 @@ pub(crate) fn recover_locked<S: OpSystem, P: RestorePoints>(
 /// What `apply` would do now (05 §14): every step but writing. Writes
 /// nothing, creates no run and needs no elevation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DryRun {
     pub plan: PlanKind,
     pub warnings: Vec<Warning>,
@@ -763,6 +767,7 @@ pub struct DryRun {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DryItem {
     pub tweak: String,
     pub phase: u8,
@@ -770,6 +775,7 @@ pub struct DryItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum DryOutcome {
     Write(Vec<DryChange>),
@@ -778,6 +784,7 @@ pub enum DryOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DryChange {
     pub target: Target,
     pub current: OpValue,

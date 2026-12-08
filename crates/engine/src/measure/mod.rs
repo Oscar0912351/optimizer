@@ -34,6 +34,7 @@ pub const MIN_VALID_SAMPLES: u32 = 20;
 pub const SETTLED_UPTIME_S: u64 = 5 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Before,
@@ -41,6 +42,7 @@ pub enum Phase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MeasureStatus {
     Ok,
@@ -50,6 +52,7 @@ pub enum MeasureStatus {
 
 /// The metrics of 06 §3. Every one is better lower.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MetricId {
     /// Processor utility in %.
@@ -95,6 +98,7 @@ impl MetricId {
 
 /// For counts and boot times the three are equal.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MetricValue {
     pub median: f64,
     pub p25: f64,
@@ -112,6 +116,7 @@ impl MetricValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Metric {
     pub id: MetricId,
     pub value: Probe<MetricValue>,
@@ -119,9 +124,11 @@ pub struct Metric {
 
 /// What the measurement was taken under (06 §5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Conditions {
     pub power_source: Probe<PowerSource>,
     /// Seconds since Windows last started, fast startup included.
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub uptime_s: Probe<u64>,
     pub samples_total: u32,
     /// Samples dropped because of mouse or keyboard input.
@@ -130,9 +137,11 @@ pub struct Conditions {
 
 /// One measurement (06 §8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Measurement {
     pub phase: Phase,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub started_at: OffsetDateTime,
     pub conditions: Conditions,
     pub status: MeasureStatus,
@@ -171,6 +180,7 @@ impl Measurement {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum MeasureStep {
     /// Taking the 30 samples.
@@ -182,12 +192,14 @@ pub enum MeasureStep {
 /// Sent when sampling starts, once a second while it runs, and when it
 /// finishes (01 §7, `measure://progress`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct MeasureProgress {
     pub step: MeasureStep,
     pub remaining_s: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum MeasureError {
     #[error("the measurement was cancelled")]

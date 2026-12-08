@@ -9,6 +9,9 @@ pub enum AppError {
         #[source]
         source: tauri::Error,
     },
+    /// The embedded catalogue breaks its own rules; nothing may run.
+    #[error("the tweak catalogue is invalid: {errors}")]
+    Catalog { errors: String },
 }
 
 impl AppError {
@@ -16,6 +19,7 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Tauri { .. } => "tauri",
+            Self::Catalog { .. } => "catalog",
         }
     }
 
@@ -55,5 +59,59 @@ mod tests {
         assert_eq!(error.code(), "tauri");
         assert!(error.to_string().starts_with("Opening the main window: "));
         assert!(error.chain().starts_with(&error.to_string()));
+    }
+}
+
+/// What a command returns when it fails. The engine's own errors keep
+/// their shape, so the UI can tell them apart.
+#[derive(Debug, Clone, serde::Serialize, specta::Type, thiserror::Error)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CommandError {
+    #[error("{error}")]
+    Scan {
+        error: ossi_engine::profile::ScanError,
+    },
+    #[error("{error}")]
+    Measure {
+        error: ossi_engine::measure::MeasureError,
+    },
+    #[error("{error}")]
+    Apply {
+        error: ossi_engine::apply::ApplyError,
+    },
+    #[error("{error}")]
+    Restart {
+        error: ossi_engine::reboot::RestartError,
+    },
+    /// Plans and apply need a scan first.
+    #[error("scan this PC first")]
+    NoScan,
+    /// Another scan, apply, undo or confirmation runs.
+    #[error("another task is running")]
+    TaskRunning,
+    /// The background thread stopped unexpectedly.
+    #[error("{message}")]
+    Internal { message: String },
+}
+
+impl From<ossi_engine::apply::ApplyError> for CommandError {
+    fn from(error: ossi_engine::apply::ApplyError) -> Self {
+        Self::Apply { error }
+    }
+}
+
+impl From<ossi_engine::store::StoreError> for CommandError {
+    fn from(store: ossi_engine::store::StoreError) -> Self {
+        Self::Apply {
+            error: ossi_engine::apply::ApplyError::Store { store },
+        }
+    }
+}
+
+impl From<tauri::Error> for CommandError {
+    fn from(error: tauri::Error) -> Self {
+        Self::Internal {
+            message: error.to_string(),
+        }
     }
 }

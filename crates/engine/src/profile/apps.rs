@@ -7,6 +7,7 @@ use super::{probe, EnvInfo, Probe, ProbeResult, UnknownReason};
 use crate::sys::{packages, registry};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AppsInfo {
     /// Microsoft Edge is installed for the machine.
     pub edge_installed: Probe<bool>,

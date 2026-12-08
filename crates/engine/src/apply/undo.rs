@@ -18,6 +18,7 @@ use crate::run::{
 use crate::store::Store;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct UndoReport {
     pub items: Vec<UndoItem>,
     /// The strongest need among what was restored (05 §10.2).
@@ -25,6 +26,7 @@ pub struct UndoReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct UndoItem {
     pub run: String,
     pub tweak: String,

@@ -16,6 +16,7 @@ use crate::sys::registry;
 use crate::sys::smbios::Smbios;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct EnvInfo {
     pub virtual_machine: Probe<bool>,
     /// Joined to an Active Directory domain.
@@ -33,6 +34,7 @@ pub struct EnvInfo {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RebootReason {
     /// Component Based Servicing (Windows updates and features).

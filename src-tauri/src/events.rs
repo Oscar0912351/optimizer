@@ -1,0 +1,34 @@
+//! Events to the UI (01 §6). Names are fixed with `event_name`.
+
+use ossi_engine::apply::ApplyProgress;
+use ossi_engine::measure::MeasureProgress;
+use ossi_engine::profile::ScanProgress;
+use serde::Serialize;
+use specta::Type;
+use tauri_specta::Event;
+
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "scan://progress")]
+pub struct ScanProgressEvent(pub ScanProgress);
+
+/// Once a second while a measurement runs (06 §4.1).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "measure://progress")]
+pub struct MeasureProgressEvent(pub MeasureProgress);
+
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "apply://progress")]
+pub struct ApplyProgressEvent(pub ApplyProgress);
+
+/// A second start passed a run id, for example from the one-time task
+/// (08 §6.1). The UI runs the start-up check again.
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "app://resume")]
+pub struct ResumeEvent {
+    pub run: String,
+}
+
+/// The window was asked to close while an apply runs (05 §7.4).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "app://close-requested")]
+pub struct CloseRequestedEvent;

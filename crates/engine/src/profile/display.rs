@@ -22,6 +22,7 @@ use super::gpu::Adapter;
 use super::{failed, probe, Probe, ProbeResult};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DisplayInfo {
     /// The monitor's own name from its EDID, for example `VG27AQ`.
     pub name: Probe<String>,
@@ -32,10 +33,12 @@ pub struct DisplayInfo {
     /// Highest refresh rate the display offers at the current resolution.
     pub max_refresh_hz: Probe<u32>,
     /// Index into `gpus` of the adapter the display runs on.
+    #[cfg_attr(feature = "specta", specta(type = Option<specta_typescript::Number>))]
     pub gpu: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DisplayMode {
     pub width: u32,
     pub height: u32,

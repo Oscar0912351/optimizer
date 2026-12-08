@@ -21,23 +21,29 @@ use super::{failed, probe, Probe, ProbeResult, UnknownReason};
 use crate::sys::devices::DeviceSet;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StorageInfo {
     pub disks: Probe<Vec<DiskInfo>>,
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub system_drive_free_bytes: Probe<u64>,
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub system_drive_total_bytes: Probe<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DiskInfo {
     pub model: Probe<String>,
     pub media: Probe<Media>,
     pub bus: Probe<Bus>,
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub size_bytes: Probe<u64>,
     /// Holds the Windows partition.
     pub is_system: Probe<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Media {
     Ssd,
@@ -45,6 +51,7 @@ pub enum Media {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Bus {
     Nvme,

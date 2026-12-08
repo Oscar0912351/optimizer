@@ -45,14 +45,22 @@ use crate::sys::wmi::ComScope;
 /// Raised whenever the profile's JSON shape changes.
 pub const SCHEMA: u32 = 2;
 
+/// The Windows version alone, for the start-up check (07 §5.1).
+pub(crate) fn read_os() -> ProbeResult<OsInfo> {
+    os::read()
+}
+
 /// Everything the scan knows about the machine (02 §6). Fields that can be
 /// missing are `Probe`s. Contains no computer name, user name, serial
 /// number, MAC or IP address (02 §7).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SystemProfile {
     pub schema: u32,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub scanned_at: OffsetDateTime,
+    #[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))]
     pub duration_ms: u64,
     pub os: OsInfo,
     pub cpu: CpuInfo,
@@ -71,6 +79,7 @@ pub struct SystemProfile {
 /// Steps reported while scanning (02 §8). The last, tweak state, is
 /// reported by `crate::scan::scan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum ScanStep {
     Windows,
@@ -100,6 +109,7 @@ impl ScanStep {
 
 /// Sent when a step starts. `completed` steps of `total` are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ScanProgress {
     pub step: ScanStep,
     pub completed: u32,
@@ -107,6 +117,7 @@ pub struct ScanProgress {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum ScanError {
     /// The machine is not supported; nothing else was scanned (02 §2).

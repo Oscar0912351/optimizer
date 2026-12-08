@@ -9,6 +9,7 @@ use crate::profile::Probe;
 /// Which registry hive a value lives in. `user` is the signed-in user's
 /// hive under `HKEY_USERS\<SID>`, never HKCU (01 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Hive {
     Machine,
@@ -17,10 +18,13 @@ pub enum Hive {
 
 /// A registry value as the catalogue writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum RegData {
     Dword(u32),
-    Qword(u64),
+    // `number` in TypeScript: the UI only shows it, so a value above 2^53
+    // loses precision on screen only; the engine keeps it exact.
+    Qword(#[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))] u64),
     String(String),
 }
 
@@ -35,6 +39,7 @@ impl RegData {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PowerSourceKind {
     /// Only the setting for mains power; battery life is not touched (03 §4.1).
@@ -42,6 +47,7 @@ pub enum PowerSourceKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum PowerModeKind {
     BestPerformance,
@@ -58,6 +64,7 @@ impl PowerModeKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum BaseScheme {
     HighPerformance,
@@ -72,6 +79,7 @@ impl BaseScheme {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceClass {
     /// Network adapters; the keyword applies to every active wired adapter
@@ -80,6 +88,7 @@ pub enum DeviceClass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum VolumeSettingKind {
     /// TRIM: delete notifications to the drive (`fsutil behavior
@@ -88,12 +97,14 @@ pub enum VolumeSettingKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum FileSystem {
     Ntfs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Drive {
     System,
@@ -102,6 +113,7 @@ pub enum Drive {
 /// One desired state (01 §3.2). The place it writes always comes from here,
 /// never from a snapshot (05 §11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
     RegistryValue {
@@ -179,11 +191,14 @@ pub enum Operation {
 /// A value an operation reads or wants. Registry values keep their type so a
 /// snapshot can restore them exactly (05 §9).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum OpValue {
     Absent,
     Dword(u32),
-    Qword(u64),
+    // `number` in TypeScript: the UI only shows it, so a value above 2^53
+    // loses precision on screen only; the engine keeps it exact.
+    Qword(#[cfg_attr(feature = "specta", specta(type = specta_typescript::Number))] u64),
     String(String),
     ExpandString(String),
     MultiString(Vec<String>),
@@ -201,6 +216,7 @@ pub enum OpValue {
 /// Where a read or a change happens, expanded per instance. Shown on the
 /// plan line (04 §3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Target {
     Registry {
@@ -249,6 +265,7 @@ pub enum Target {
 
 /// A startup app as Windows lists it (04 §9).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StartupEntry {
     /// Stable within the machine: `<location>:<name>`. Used to deselect one
     /// entry (`background.startup-apps/<id>`).
@@ -260,6 +277,7 @@ pub struct StartupEntry {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum StartupLocation {
     RunUser,

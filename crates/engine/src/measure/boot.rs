@@ -37,6 +37,7 @@ const KERNEL_EVENTS: usize = 64;
 
 /// How Windows started (Kernel-Boot 27, `BootType`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum BootKind {
     /// 0x0: a full boot, also every restart.
@@ -49,8 +50,10 @@ pub enum BootKind {
 
 /// The boot the boot times belong to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BootInfo {
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub started_at: OffsetDateTime,
     pub kind: Probe<BootKind>,
 }

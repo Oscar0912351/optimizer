@@ -1,7 +1,26 @@
-/* Design tokens from plan 07 §3. Only tokens in use are defined.
-   --bg-canvas uses its solid fallback until the window gets Mica (phase 8). */
+/* Design tokens from plan 07 §3 and design/reference.html (direction A). */
 :root {
-  --bg-canvas: #090a0c;
-  --ink-1: #f4f5f7;
-  --ink-3: rgba(244, 245, 247, 0.48);
+  --bg: #f4f3ef;
+  --surface: #ffffff;
+  --surface-2: #ecebe6;
+  --ink-1: #111214;
+  --ink-2: #4a4c52;
+  --ink-3: #66686e;
+  --ink-4: rgba(17, 18, 20, 0.3);
+  --line: rgba(17, 18, 20, 0.1);
+  --line-strong: rgba(17, 18, 20, 0.22);
+  --scrim: rgba(17, 18, 20, 0.3);
+  --cta-bg: #111214;
+  --cta-fg: #ffffff;
+  --ok: #1d6b43;
+  --warn: #8a5300;
+  --danger: #a3271f;
+
+  --ff-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ff-display: "Inter Tight Variable", "Inter Variable", "Segoe UI Variable Display", sans-serif;
+  --ff-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+  --e-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --d-fast: 140ms;
+  --d-base: 220ms;
 }

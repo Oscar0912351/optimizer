@@ -17,11 +17,13 @@ pub(crate) const NET_CLASS: &str =
     r"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NetAdapter {
     pub kind: NetKind,
     /// The adapter's model, for example `Intel(R) Ethernet Controller I225-V`.
     /// The user-editable alias is not read.
     pub name: Probe<String>,
+    #[cfg_attr(feature = "specta", specta(type = Probe<specta_typescript::Number>))]
     pub link_speed_bps: Probe<u64>,
     /// Standardized advanced-property keywords the driver offers, for
     /// example `*EEE` or `*InterruptModeration` (03 §4.4, kilde 20).
@@ -36,6 +38,7 @@ pub(crate) struct Adapter {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum NetKind {
     Wired,
