@@ -1,3 +1,4 @@
+mod account;
 mod commands;
 pub mod error;
 mod events;
@@ -43,6 +44,7 @@ pub fn run() -> Result<(), AppError> {
                 .build(),
         )
         .manage(AppState::new(catalog, launch_run))
+        .manage(account::Account::default())
         .invoke_handler(ipc.invoke_handler())
         .on_window_event(|window, event| {
             // 05 §7.4: closing during an apply asks first.
@@ -57,6 +59,12 @@ pub fn run() -> Result<(), AppError> {
         })
         .setup(move |app| {
             ipc.mount_events(app);
+            // 08 §3.4: the stored sign-in is refreshed once, off the UI thread.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let (status, notice) = handle.state::<account::Account>().start();
+                commands::account::announce(&handle, status, notice);
+            });
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 if let Err(error) = fit_to_work_area(&window) {
                     log::warn!("{}", error.chain());

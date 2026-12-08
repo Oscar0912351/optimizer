@@ -1,0 +1,167 @@
+//! PKCE, state and DPAPI on Windows' own primitives (BCrypt, CryptProtectData).
+
+use windows::Win32::Foundation::{LocalFree, HLOCAL};
+use windows::Win32::Security::Cryptography::{
+    BCryptGenRandom, BCryptHash, CryptProtectData, CryptUnprotectData, BCRYPT_SHA256_ALG_HANDLE,
+    BCRYPT_USE_SYSTEM_PREFERRED_RNG, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+};
+
+pub fn random(len: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = vec![0u8; len];
+    // SAFETY: the buffer is valid for its length.
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(|e| format!("random bytes: {e}"))?;
+    Ok(bytes)
+}
+
+pub fn sha256(data: &[u8]) -> Result<[u8; 32], String> {
+    let mut out = [0u8; 32];
+    // SAFETY: input and output buffers are valid for their lengths.
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut out) }
+        .ok()
+        .map_err(|e| format!("sha256: {e}"))?;
+    Ok(out)
+}
+
+/// Base64url without padding (RFC 7636 appendix A).
+pub fn base64url(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | (u32::from(b) << (16 - 8 * i)));
+        let chars = chunk.len() + 1;
+        for i in 0..chars {
+            out.push(char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize]));
+        }
+    }
+    out
+}
+
+/// Compares in time independent of where the values differ (08 §3.2).
+pub fn constant_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// A PKCE pair and a state for one sign-in.
+pub struct Pkce {
+    pub verifier: String,
+    pub challenge: String,
+    pub state: String,
+}
+
+pub fn pkce() -> Result<Pkce, String> {
+    let verifier = base64url(&random(32)?);
+    let challenge = base64url(&sha256(verifier.as_bytes())?);
+    let state = base64url(&random(16)?);
+    Ok(Pkce {
+        verifier,
+        challenge,
+        state,
+    })
+}
+
+fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
+    CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr().cast_mut(),
+    }
+}
+
+fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+    // SAFETY: Windows allocated `cbData` bytes at `pbData`; they are copied
+    // and the allocation is freed once.
+    unsafe {
+        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(out.pbData.cast())));
+        bytes
+    }
+}
+
+/// DPAPI for the current user only (no `CRYPTPROTECT_LOCAL_MACHINE`, 08 §3.4).
+pub fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
+    let input = blob(data);
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: the input blob points at `data`, which outlives the call.
+    unsafe {
+        CryptProtectData(
+            &input,
+            windows::core::PCWSTR::null(),
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out,
+        )
+    }
+    .map_err(|e| format!("DPAPI protect: {e}"))?;
+    Ok(take(out))
+}
+
+pub fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+    let input = blob(data);
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    // SAFETY: as in `protect`.
+    unsafe {
+        CryptUnprotectData(
+            &input,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out,
+        )
+    }
+    .map_err(|e| format!("DPAPI unprotect: {e}"))?;
+    Ok(take(out))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use super::*;
+
+    #[test]
+    fn base64url_matches_rfc4648_without_padding() {
+        assert_eq!(base64url(b""), "");
+        assert_eq!(base64url(b"f"), "Zg");
+        assert_eq!(base64url(b"fo"), "Zm8");
+        assert_eq!(base64url(b"foo"), "Zm9v");
+        assert_eq!(base64url(b"foobar"), "Zm9vYmFy");
+        assert_eq!(base64url(&[0xfb, 0xff]), "-_8");
+    }
+
+    #[test]
+    fn the_challenge_is_s256_of_the_verifier() {
+        // RFC 7636 appendix B.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            base64url(&sha256(verifier.as_bytes()).unwrap()),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+        let pair = pkce().unwrap();
+        assert_eq!(pair.verifier.len(), 43);
+        assert_eq!(pair.challenge.len(), 43);
+        assert_eq!(pair.state.len(), 22);
+    }
+
+    #[test]
+    fn dpapi_round_trips_for_this_user() {
+        let secret = b"refresh-token-for-a-test";
+        let sealed = protect(secret).unwrap();
+        assert_ne!(sealed.as_slice(), secret.as_slice());
+        assert_eq!(unprotect(&sealed).unwrap(), secret);
+    }
+
+    #[test]
+    fn constant_eq_compares_whole_values() {
+        assert!(constant_eq(b"abc", b"abc"));
+        assert!(!constant_eq(b"abc", b"abd"));
+        assert!(!constant_eq(b"abc", b"ab"));
+    }
+}

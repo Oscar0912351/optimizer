@@ -4,6 +4,7 @@ pub(crate) mod apps;
 mod cpu;
 mod display;
 mod environment;
+pub use environment::process_is_interactive_user;
 mod gpu;
 mod memory;
 pub(crate) mod network;

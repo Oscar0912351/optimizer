@@ -2616,6 +2616,7 @@ dependencies = [
  "log",
  "ossi-engine",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
@@ -2624,6 +2625,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-specta",
  "thiserror 2.0.21",
+ "windows",
 ]
 
 [[package]]

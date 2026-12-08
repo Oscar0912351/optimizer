@@ -34,6 +34,18 @@ tauri-plugin-log = "2.10.2"
 tauri-plugin-single-instance = "2.5.5"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2.0.21"
+serde_json = "1.0.154"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinHttp",
+    "Win32_Security_Cryptography",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+]
 
 [lints]
 workspace = true

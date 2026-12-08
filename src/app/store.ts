@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import {
   commands,
+  type AccountNotice,
+  type AccountStatus_Serialize,
   type ApplyProgress,
   type CommandError,
   type External,
@@ -98,6 +100,15 @@ interface Flow {
   toasts: Toast[];
   /** The window asked to close during an apply (05 §7.4). */
   closeRequested: boolean;
+  /** Sign-in is identity only (B11); nothing in the flow reads it. */
+  account: AccountStatus_Serialize;
+
+  loadAccount: () => Promise<void>;
+  onAccountChanged: (status: AccountStatus_Serialize, notice: AccountNotice | null) => void;
+  signIn: () => Promise<void>;
+  cancelSignIn: () => Promise<void>;
+  signOut: () => Promise<void>;
+  copySignInLink: () => Promise<void>;
 
   boot: () => Promise<void>;
   scanThisPc: () => Promise<void>;
@@ -245,6 +256,52 @@ export const useFlow = create<Flow>((set, get) => {
     undoingTweak: null,
     toasts: [],
     closeRequested: false,
+    account: { state: "guest" },
+
+    loadAccount: async () => {
+      try {
+        set({ account: await commands.accountStatus() });
+      } catch (error) {
+        console.error("account status failed", asCommandError(error));
+      }
+    },
+
+    onAccountChanged: (status, notice) => {
+      set({ account: status });
+      if (notice === "sign_in_failed") get().pushToast(en.account.signInFailed);
+      if (notice === "signed_out") get().pushToast(en.account.signedOut);
+      if (notice === "signed_out_offline") get().pushToast(en.account.signedOutOffline);
+    },
+
+    signIn: async () => {
+      try {
+        set({ account: await commands.signIn() });
+      } catch (error) {
+        console.error("sign-in failed", asCommandError(error));
+        get().pushToast(en.account.signInFailed);
+      }
+    },
+
+    cancelSignIn: async () => {
+      await commands.cancelSignIn().catch((error: unknown) => console.error("cancel sign-in failed", error));
+    },
+
+    signOut: async () => {
+      try {
+        set({ account: await commands.signOut() });
+      } catch (error) {
+        console.error("sign-out failed", asCommandError(error));
+      }
+    },
+
+    copySignInLink: async () => {
+      try {
+        await commands.copySignInLink();
+        get().pushToast(en.account.linkCopied);
+      } catch (error) {
+        console.error("copying the sign-in link failed", asCommandError(error));
+      }
+    },
 
     boot: async () => {
       set({ screen: { name: "booting" }, overlay: null, tab: "optimize" });

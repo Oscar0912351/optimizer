@@ -44,7 +44,8 @@ pub fn open_external(state: State<'_, AppState>, target: External) -> Result<(),
     logged("open_external", result)
 }
 
-fn open(address: &str) -> Result<(), CommandError> {
+/// Also used for the sign-in page (08 §3.2).
+pub(crate) fn open(address: &str) -> Result<(), CommandError> {
     let windows =
         std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     Command::new(windows.join("explorer.exe"))

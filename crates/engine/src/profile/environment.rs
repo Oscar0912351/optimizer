@@ -168,7 +168,9 @@ fn reboot_pending() -> ProbeResult<Vec<RebootReason>> {
     Ok(reasons)
 }
 
-fn process_is_interactive_user() -> ProbeResult<bool> {
+/// Whether this process runs as the user signed in at the machine, not as
+/// another administrator who approved UAC (01 §5, 08 §3.3).
+pub fn process_is_interactive_user() -> ProbeResult<bool> {
     let interactive = user::interactive_user()?;
     let process = crate::sys::token::process_user_sid()?;
     Ok(interactive.sid.eq_ignore_ascii_case(&process))

@@ -107,10 +107,21 @@ export const commands = {
 	 *  administrator rights (08 §3.2).
 	 */
 	openExternal: (target: External, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { target }, options),
+	accountStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("account_status", undefined, options),
+	/**
+	 *  Opens OSSI's sign-in in the user's browser and waits for it (08 §3.2):
+	 *  done, cancelled, failed or 5 minutes.
+	 */
+	signIn: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_in", undefined, options),
+	cancelSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_sign_in", undefined, options),
+	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_out", undefined, options),
+	/**  Only while signing in; the link has only public values (08 §3.2). */
+	copySignInLink: (options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_sign_in_link", undefined, options),
 };
 
 /** Events */
 export const events = {
+	accountChanged: makeEvent<AccountChangedEvent_Serialize, AccountChangedEvent_Deserialize>("account://changed"),
 	appCloseRequested: makeEvent<CloseRequestedEvent, CloseRequestedEvent>("app://close-requested"),
 	appResume: makeEvent<ResumeEvent, ResumeEvent>("app://resume"),
 	applyProgress: makeEvent<ApplyProgressEvent, ApplyProgressEvent>("apply://progress"),
@@ -120,6 +131,47 @@ export const events = {
 };
 
 /* Types */
+/**  The account changed, with a calm notice to show once (08 §3.7, 07 §5.9). */
+export type AccountChangedEvent = AccountChangedEvent_Serialize | AccountChangedEvent_Deserialize;
+
+/**  The account changed, with a calm notice to show once (08 §3.7, 07 §5.9). */
+export type AccountChangedEvent_Deserialize = {
+	status: AccountStatus_Deserialize,
+	notice?: AccountNotice | null,
+};
+
+/**  The account changed, with a calm notice to show once (08 §3.7, 07 §5.9). */
+export type AccountChangedEvent_Serialize = {
+	status: AccountStatus_Serialize,
+	notice: AccountNotice | null,
+};
+
+/**  A calm message to show once, with the status change (07 §5.9). */
+export type AccountNotice = "sign_in_failed" | "signed_out" | "signed_out_offline";
+
+/**  What the UI may know about the account (08 §3.5). Never a token. */
+export type AccountStatus = AccountStatus_Serialize | AccountStatus_Deserialize;
+
+/**  What the UI may know about the account (08 §3.5). Never a token. */
+export type AccountStatus_Deserialize = { state: "guest" } | 
+/**
+ *  Waiting for the browser. `browser_opened` is false when Explorer could
+ *  not open it, so the UI offers `Copy sign-in link`.
+ */
+{ state: "signing_in"; browser_opened: boolean } | 
+/**  `offline`: Central could not be reached at start; the stored name is shown. */
+{ state: "signed_in"; handle: string; display_name?: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
+
+/**  What the UI may know about the account (08 §3.5). Never a token. */
+export type AccountStatus_Serialize = { state: "guest" } | 
+/**
+ *  Waiting for the browser. `browser_opened` is false when Explorer could
+ *  not open it, so the UI offers `Copy sign-in link`.
+ */
+{ state: "signing_in"; browser_opened: boolean } | 
+/**  `offline`: Central could not be reached at start; the stored name is shown. */
+{ state: "signed_in"; handle: string; display_name: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
+
 export type AntivirusProduct = {
 	name: string,
 	enabled: boolean,
@@ -1523,6 +1575,13 @@ export type UacInfo = {
 	admin_prompt: Probe<number>,
 	secure_desktop: Probe<boolean>,
 };
+
+export type UnavailableReason = 
+/**
+ *  UAC was approved by another administrator than the user at the
+ *  machine, so the browser and the tokens would belong to two people.
+ */
+"other_account";
 
 export type UndoItem = UndoItem_Serialize | UndoItem_Deserialize;
 

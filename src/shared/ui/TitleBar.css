@@ -97,3 +97,83 @@
   stroke-width: 1;
   fill: none;
 }
+
+/* Account pill (07 §5.9) */
+.acct {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-weight: 500;
+  transition: color var(--d-fast);
+}
+
+.acct:hover {
+  color: var(--ink-1);
+}
+
+.acct.off,
+.acct.off:hover {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.acct-wait {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+}
+
+.av {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink-1);
+  color: var(--bg);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.acct-box {
+  position: relative;
+}
+
+.acct-box .pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 7;
+  width: 260px;
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 16px 40px -20px rgba(0, 0, 0, 0.35);
+  padding: 16px 18px;
+  font-size: 13.5px;
+}
+
+.pop .who {
+  font-weight: 600;
+}
+
+.pop .pop-sub {
+  font-size: 12.5px;
+  margin: 2px 0 10px;
+}
+
+.pop .row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.bar-r > .acct,
+.bar-r > .acct-wait,
+.bar-r > .acct-box {
+  margin-right: 18px;
+}

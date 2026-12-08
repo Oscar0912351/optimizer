@@ -35,6 +35,14 @@ pub struct ResumeEvent {
     pub run: String,
 }
 
+/// The account changed, with a calm notice to show once (08 §3.7, 07 §5.9).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "account://changed")]
+pub struct AccountChangedEvent {
+    pub status: crate::account::AccountStatus,
+    pub notice: Option<crate::account::AccountNotice>,
+}
+
 /// The window was asked to close while an apply runs (05 §7.4).
 #[derive(Debug, Clone, Serialize, Type, Event)]
 #[tauri_specta(event_name = "app://close-requested")]

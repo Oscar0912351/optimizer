@@ -10,6 +10,7 @@ type Props = { os: OsInfo; last: RunSummary_Serialize | null };
 export function Idle({ os, last }: Props) {
   const scanThisPc = useFlow((s) => s.scanThisPc);
   const openHistoryRun = useFlow((s) => s.openHistoryRun);
+  const account = useFlow((s) => s.account);
   return (
     <main className="screen idle screen-enter">
       <h1 className="disp">
@@ -41,7 +42,7 @@ export function Idle({ os, last }: Props) {
             {en.recovered.viewReport}
           </button>
         ) : (
-          <span>{en.app.guest}</span>
+          <span>{account.state === "signed_in" ? `@${account.handle}` : en.app.guest}</span>
         )}
       </div>
     </main>

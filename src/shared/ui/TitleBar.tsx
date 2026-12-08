@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { en } from "../i18n/en";
+import { AccountPill } from "./AccountPill";
 import type { Tab } from "../../app/store";
 import "./TitleBar.css";
 
@@ -54,6 +55,7 @@ export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
         </nav>
       )}
       <div className="bar-r" data-tauri-drag-region>
+        {tabs && <AccountPill />}
         <div className="wcs">
           <button className="wc" aria-label={en.app.minimize} onClick={() => windowCall(() => win.minimize(), "minimize")}>
             <svg viewBox="0 0 10 10" aria-hidden="true">

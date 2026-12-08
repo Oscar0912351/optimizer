@@ -54,8 +54,10 @@ export function App() {
       events.applyProgress.listen((e) => flow.onApplyProgress(e.payload)),
       events.appResume.listen(() => void flow.boot()),
       events.appCloseRequested.listen(() => flow.setCloseRequested(true)),
+      events.accountChanged.listen((e) => flow.onAccountChanged(e.payload.status, e.payload.notice)),
     ]);
     void flow.boot();
+    void flow.loadAccount();
     return stop;
   }, []);
 
