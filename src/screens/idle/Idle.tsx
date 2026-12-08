@@ -18,7 +18,7 @@ export function Idle({ os, last }: Props) {
       </h1>
       <p className="lede">{en.idle.body}</p>
       <div className="act">
-        <button className="btn btn-1" autoFocus onClick={() => void scanThisPc()}>
+        <button className="btn btn-1" onClick={() => void scanThisPc()}>
           {en.idle.cta}
         </button>
         <span className="meta">{en.idle.meta}</span>
@@ -28,6 +28,7 @@ export function Idle({ os, last }: Props) {
           <span className="num">
             {en.idle.lastRun} <b>{last.plan === "optimized" ? en.plans.optimized : en.plans.allIn}</b> ·{" "}
             {shortDate(last.started_at)} · {en.idle.applied(last.applied)}
+            {last.state === "interrupted" && ` · ${en.idle.interrupted}`}
           </span>
         ) : (
           <span className="num">

@@ -32,6 +32,7 @@ export const en = {
     meta: "Read-only · about 35 seconds",
     lastRun: "Last run",
     applied: (n: number) => `${n} applied`,
+    interrupted: "Interrupted",
   },
   scan: {
     title: "Scanning this PC",
@@ -117,7 +118,7 @@ export const en = {
   recovered: {
     eyebrow: "Interrupted",
     title: "The last run was interrupted and has been cleaned up.",
-    body: "OSSI Optimizer closed while it was applying changes. The change that was being written has been restored. Finished changes are still in place and can be undone from History.",
+    body: "OSSI Optimizer closed while it was applying changes. Any change that was half written has been restored. Finished changes stay in place and can be undone from History.",
   },
   waiting: {
     checking: "Verifying changes",

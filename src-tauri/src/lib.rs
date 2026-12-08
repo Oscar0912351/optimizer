@@ -7,7 +7,7 @@ mod state;
 use error::{AppError, Context};
 use ossi_engine::catalog::Catalog;
 use state::{resume_arg, AppState};
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WindowEvent};
 use tauri_plugin_log::{Target, TargetKind};
 use tauri_specta::Event;
 
@@ -57,6 +57,11 @@ pub fn run() -> Result<(), AppError> {
         })
         .setup(move |app| {
             ipc.mount_events(app);
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                if let Err(error) = fit_to_work_area(&window) {
+                    log::warn!("{}", error.chain());
+                }
+            }
             log::info!(
                 "OSSI Optimizer {} started (engine {})",
                 env!("CARGO_PKG_VERSION"),
@@ -66,6 +71,55 @@ pub fn run() -> Result<(), AppError> {
         })
         .run(tauri::generate_context!())
         .context("Running the app")
+}
+
+/// 07 §2: 980 × 680 does not fit above the taskbar at 150 % on a 1080p
+/// screen, so the window shrinks to the work area (down to its minimum size)
+/// and is centred in it.
+fn fit_to_work_area(window: &tauri::WebviewWindow) -> Result<(), AppError> {
+    let Some(monitor) = window
+        .current_monitor()
+        .context("Reading the monitor of the main window")?
+    else {
+        return Ok(());
+    };
+    let area = monitor.work_area();
+    let size = window
+        .outer_size()
+        .context("Reading the size of the main window")?;
+    if size.width <= area.size.width && size.height <= area.size.height {
+        return Ok(());
+    }
+    // `set_size` sets the inner size; the outer one adds the resize borders.
+    let inner = window
+        .inner_size()
+        .context("Reading the size of the main window")?;
+    let border_w = size.width.saturating_sub(inner.width);
+    let border_h = size.height.saturating_sub(inner.height);
+    window
+        .set_size(PhysicalSize::new(
+            inner.width.min(area.size.width.saturating_sub(border_w)),
+            inner.height.min(area.size.height.saturating_sub(border_h)),
+        ))
+        .context("Fitting the main window to the work area")?;
+    // The minimum size can keep it larger than asked.
+    let size = window
+        .outer_size()
+        .context("Reading the size of the main window")?;
+    let centre = |start: i32, room: u32, used: u32| {
+        start.saturating_add(i32::try_from(room.saturating_sub(used) / 2).unwrap_or(0))
+    };
+    let x = centre(area.position.x, area.size.width, size.width);
+    let y = centre(area.position.y, area.size.height, size.height);
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .context("Centring the main window in the work area")?;
+    log::info!(
+        "Main window fitted to the work area: {}x{} at {x},{y}",
+        size.width,
+        size.height
+    );
+    Ok(())
 }
 
 fn focus_main_window(app: &tauri::AppHandle) {

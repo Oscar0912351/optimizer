@@ -14,7 +14,7 @@ export function Recovered({ runs }: { runs: RunSummary_Serialize[] }) {
       title={en.recovered.title}
       body={en.recovered.body}
       actions={
-        <button className="btn btn-1" autoFocus onClick={() => void backToStart()}>
+        <button className="btn btn-1" onClick={() => void backToStart()}>
           {en.common.continue}
         </button>
       }

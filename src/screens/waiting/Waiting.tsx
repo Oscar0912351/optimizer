@@ -63,7 +63,7 @@ export function Waiting({ screen }: Props) {
           {en.waiting.checkAgain}
         </button>
         {needsRestart && (
-          <button className="btn btn-1" autoFocus onClick={() => void restartNow()}>
+          <button className="btn btn-1" onClick={() => void restartNow()}>
             {en.waiting.restartNow}
           </button>
         )}

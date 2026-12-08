@@ -33,12 +33,12 @@ function reasonText(reason: UnknownReason): string {
 export function Blocked({ startup }: { startup: Blocking }) {
   const boot = useFlow((s) => s.boot);
   const closeButton = (
-    <button className="btn btn-1" autoFocus onClick={close}>
+    <button className="btn btn-1" onClick={close}>
       {en.common.close}
     </button>
   );
   const retryButton = (
-    <button className="btn btn-1" autoFocus onClick={() => void boot()}>
+    <button className="btn btn-1" onClick={() => void boot()}>
       {en.common.retry}
     </button>
   );

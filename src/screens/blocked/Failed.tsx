@@ -32,7 +32,7 @@ export function Failed({ error }: { error: CommandError }) {
       body={error.kind === "task_running" ? en.errors.taskRunning : en.errors.nothingChanged}
       detail={errorText(error)}
       actions={
-        <button className="btn btn-1" autoFocus onClick={() => void backToStart()}>
+        <button className="btn btn-1" onClick={() => void backToStart()}>
           {en.common.retry}
         </button>
       }
