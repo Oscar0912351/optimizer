@@ -26,6 +26,7 @@ export function Waiting({ screen }: Props) {
   const signOutNow = useFlow((s) => s.signOutNow);
   const setReopen = useFlow((s) => s.setReopen);
   const askUndo = useFlow((s) => s.askUndo);
+  const showWaitingReport = useFlow((s) => s.showWaitingReport);
   const pending = pendingItems(screen.run);
   const needsRestart = pending.some((i) => i.status === "pending_reboot");
   const needsSignOut = !needsRestart && pending.some((i) => i.status === "pending_sign_out");
@@ -104,6 +105,11 @@ export function Waiting({ screen }: Props) {
           <button className="link" onClick={() => void askUndo(screen.run.id)}>
             {en.waiting.undoRun}
           </button>
+          {onlyWindows && (
+            <button className="link" onClick={() => void showWaitingReport()}>
+              {en.recovered.viewReport}
+            </button>
+          )}
         </div>
         {needsRestart ? (
           <button className="btn btn-1" onClick={() => void restartNow()}>

@@ -8,6 +8,7 @@ export const en = {
     retry: "Retry",
     cancel: "Cancel",
     continue: "Continue",
+    closePanel: "Close panel",
   },
   app: {
     name: "OSSI Optimizer",
@@ -404,9 +405,11 @@ export const en = {
     undoAll: "Undo all changes",
     undoAllCount: (n: number) => `Undo all changes · ${n}`,
     note: (undoable: number, irreversible: number) =>
-      `Undo all restores ${undoable} ${undoable === 1 ? "change" : "changes"}.${
-        irreversible > 0 ? ` The ${irreversible} that cannot be undone are not touched; reinstall apps from Microsoft Store.` : ""
-      }`,
+      undoable === 0
+        ? `${irreversible} ${irreversible === 1 ? "change cannot" : "changes cannot"} be undone automatically. Reinstall apps from Microsoft Store.`
+        : `Undo all restores ${undoable} ${undoable === 1 ? "change" : "changes"}.${
+            irreversible > 0 ? ` The ${irreversible} that cannot be undone are not touched; reinstall apps from Microsoft Store.` : ""
+          }`,
     emptyTitle: "No runs yet",
     emptyBody: "Scan your PC to create your first optimization plan.",
     goToOptimize: "Go to Optimize",
@@ -430,7 +433,7 @@ export const en = {
     workingBody: "Each setting is read first. Nothing that was changed by something else is touched.",
     doneTitle: "Undo finished.",
     restored: (n: number) => `${n} restored.`,
-    restoredPending: (n: number) => `${n} restored, active after a restart.`,
+    restoredPending: (n: number) => `${n} more ${n === 1 ? "is" : "are"} restored after a restart.`,
     failed: (n: number) => `${n} could not be restored.`,
     notRestorable: (n: number) => `${n} cannot be undone automatically.`,
     nothing: "Nothing was left to undo.",

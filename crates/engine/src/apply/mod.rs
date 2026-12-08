@@ -1008,7 +1008,14 @@ pub fn after(run: &Run) -> After {
         .is_some_and(|before| before.status != crate::measure::MeasureStatus::Skipped);
     let waiting =
         run.state != RunState::Completed || run.items.iter().any(|i| i.status.is_pending());
-    if !compared || waiting {
+    // Once something is undone, an after measurement no longer shows the run.
+    let undone = run.undo.iter().any(|r| {
+        matches!(
+            r.status,
+            UndoStatus::Restored | UndoStatus::RestoredPendingReboot
+        )
+    });
+    if !compared || waiting || undone {
         return After::Nothing;
     }
     let restarted = run.confirmed_at.is_some();

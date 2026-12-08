@@ -114,6 +114,8 @@ interface Flow {
   signOutNow: () => Promise<void>;
   backToStart: () => Promise<void>;
   showRecoveredReport: () => Promise<void>;
+  /** The report of a run that still waits, e.g. while BitLocker decrypts. */
+  showWaitingReport: () => Promise<void>;
   setReportView: (view: ReportView) => void;
   openTab: (tab: Tab) => Promise<void>;
   loadHistory: () => Promise<void>;
@@ -156,7 +158,8 @@ export function pendingItems(run: Run_Serialize) {
 /** The engine also checks; this only decides whether the measuring screen shows (06 §4.2). */
 function wantsAfter(run: Run_Serialize): boolean {
   const { before, after } = run.measurements;
-  return before !== null && before.status !== "skipped" && after === null && run.state === "completed" && pendingItems(run).length === 0;
+  const undone = run.undo.some((r) => r.status === "restored" || r.status === "restored_pending_reboot");
+  return before !== null && before.status !== "skipped" && after === null && run.state === "completed" && pendingItems(run).length === 0 && !undone;
 }
 
 let toastId = 0;
@@ -402,6 +405,17 @@ export const useFlow = create<Flow>((set, get) => {
         else await get().backToStart();
       } catch (error) {
         fail(error);
+      }
+    },
+
+    showWaitingReport: async () => {
+      const screen = get().screen;
+      if (screen.name !== "waiting") return;
+      try {
+        const report = await commands.report(screen.run.id);
+        if (report) set({ screen: { name: "report", os: screen.os, report, view: "summary" } });
+      } catch (error) {
+        set({ screen: { ...screen, error: asCommandError(error) } });
       }
     },
 

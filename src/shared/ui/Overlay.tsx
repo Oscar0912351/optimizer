@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { en } from "../i18n/en";
 import { useFlow } from "../../app/store";
 
@@ -10,15 +10,47 @@ function CloseIcon() {
   );
 }
 
+const FOCUSABLE = "button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex=\"-1\"])";
+
+/** Tab and Shift+Tab stay inside an open drawer or dialog (07 §6). */
+function useFocusTrap(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (event: KeyboardEvent) => {
+      const box = ref.current;
+      if (event.key !== "Tab" || !box) return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = box.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [ref]);
+}
+
 /** A drawer from the right over a scrim (07 §4). Esc and the scrim close it. */
 export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  useFocusTrap(box);
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-t">
+      <aside ref={box} className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-t">
         <div className="drawer-h">
           <h2 id="drawer-t">{title}</h2>
-          <button className="close" aria-label={en.common.close} autoFocus onClick={onClose}>
+          <button className="close" aria-label={en.common.closePanel} autoFocus onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
@@ -42,10 +74,12 @@ export function Modal({
   alert?: boolean;
   onClose?: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div className={`dialog${wide ? " wide" : ""}`} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby="dialog-t">
+      <div ref={box} className={`dialog${wide ? " wide" : ""}`} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby="dialog-t">
         <h2 id="dialog-t">{title}</h2>
         {children}
       </div>

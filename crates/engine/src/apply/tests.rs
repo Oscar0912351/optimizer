@@ -898,4 +898,18 @@ fn the_after_measurement_needs_a_before_and_a_finished_run() {
 
     run.measurements.after = Some(Measurement::skipped(Phase::After, at));
     assert_eq!(after(&run), After::Nothing);
+
+    run.measurements.after = None;
+    run.undo.push(UndoRecord {
+        at,
+        tweak: run.items[0].tweak.clone(),
+        status: UndoStatus::Restored,
+        released: vec![0],
+        error: None,
+    });
+    assert_eq!(
+        after(&run),
+        After::Nothing,
+        "an undone run is not measured after"
+    );
 }
