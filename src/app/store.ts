@@ -32,10 +32,6 @@ export type Blocking = Extract<
   { state: "version_unknown" | "unsupported" | "not_elevated" | "data_folder" | "busy" | "recovery_failed" }
 >;
 
-/** The plans side by side, or one plan to inspect (07 §5.4). */
-export type PlansView = "plans" | PlanKind;
-/** The report's summary, or its list of changes (07 §5.7). */
-export type ReportView = "summary" | "changes";
 
 /** The flow (01 §7): one screen per state. */
 export type Screen =
@@ -53,29 +49,28 @@ export type Screen =
       before: Measurement_Serialize | null;
       plans: Plans_Serialize;
       warnings: Warning[];
-      view: PlansView;
+      /** The plan the dial and the sheet show (07b §10). */
+      view: PlanKind;
       saving: boolean;
       error: CommandError | null;
     }
   | { name: "applying"; os: OsInfo; kind: PlanKind; run: Run_Serialize | null; statuses: Record<string, ItemStatus>; stopping: boolean }
   | { name: "after"; os: OsInfo; run: Run_Serialize; progress: MeasureProgress | null }
-  | { name: "report"; os: OsInfo; report: RunReport_Serialize; view: ReportView }
+  | { name: "report"; os: OsInfo; report: RunReport_Serialize }
   | { name: "failed"; os: OsInfo | null; error: CommandError };
 
-export type Tab = "optimize" | "history";
+export type Tab = "optimize" | "history" | "pc";
 
 /** The History tab, beside the flow (07 §5.8). */
 export interface HistoryState {
   data: History_Serialize | null;
   error: CommandError | null;
   /** A run opened from the list. `report` is null while it loads. */
-  open: { id: string; report: RunReport_Serialize | null; view: ReportView; error: CommandError | null } | null;
+  open: { id: string; report: RunReport_Serialize | null; error: CommandError | null } | null;
 }
 
-/** Dialogs and drawers over the screen; Esc closes the ones that may close (07 §6). */
+/** Dialogs over the screen; Esc closes the ones that may close (07 §6). */
 export type Overlay =
-  | { name: "profile" }
-  | { name: "tweak"; tweak: string; plan: PlanKind }
   | { name: "confirm_all_in" }
   | { name: "confirm_undo"; run: string | null; undoable: string[]; irreversible: number }
   | { name: "undoing" }
@@ -92,6 +87,8 @@ interface Flow {
   screen: Screen;
   tab: Tab;
   history: HistoryState;
+  /** The newest scan of this session, for the This PC page (07b §10). */
+  lastScan: ScanResult_Serialize | null;
   /** What the UI shows about each tweak, from the engine's catalogue. */
   catalog: Record<string, TweakInfo>;
   overlay: Overlay | null;
@@ -113,7 +110,7 @@ interface Flow {
   boot: () => Promise<void>;
   scanThisPc: () => Promise<void>;
   skipMeasurement: () => Promise<void>;
-  setPlansView: (view: PlansView) => void;
+  setPlansView: (view: PlanKind) => void;
   setExcluded: (ids: string[], excluded: boolean) => Promise<void>;
   applyPlan: (kind: PlanKind) => Promise<void>;
   stopApply: () => Promise<void>;
@@ -127,7 +124,6 @@ interface Flow {
   showRecoveredReport: () => Promise<void>;
   /** The report of a run that still waits, e.g. while BitLocker decrypts. */
   showWaitingReport: () => Promise<void>;
-  setReportView: (view: ReportView) => void;
   openTab: (tab: Tab) => Promise<void>;
   loadHistory: () => Promise<void>;
   openHistoryRun: (id: string) => Promise<void>;
@@ -211,7 +207,7 @@ export const useFlow = create<Flow>((set, get) => {
     }
     if (wantsAfter(run)) set({ screen: { name: "after", os, run, progress: null }, toasts: [] });
     const report = await commands.measureAfter(run.id);
-    if (report) set({ screen: { name: "report", os, report, view: "summary" } });
+    if (report) set({ screen: { name: "report", os, report } });
     else set({ screen: fromStartup(await commands.startupCheck()) });
   };
 
@@ -251,6 +247,7 @@ export const useFlow = create<Flow>((set, get) => {
     screen: { name: "booting" },
     tab: "optimize",
     history: { data: null, error: null, open: null },
+    lastScan: null,
     catalog: {},
     overlay: null,
     undoingTweak: null,
@@ -322,7 +319,7 @@ export const useFlow = create<Flow>((set, get) => {
       set({ screen: { name: "scanning", os, progress: null }, tab: "optimize", overlay: null, toasts: [] });
       try {
         const scan = await commands.scan();
-        set({ screen: { name: "measuring", os, scan, progress: null } });
+        set({ screen: { name: "measuring", os, scan, progress: null }, lastScan: scan });
         let before: Measurement_Serialize | null = null;
         try {
           before = await commands.measure("before");
@@ -330,7 +327,7 @@ export const useFlow = create<Flow>((set, get) => {
           if (!isCancelled(error)) throw error;
         }
         const [plans, warnings] = await Promise.all([commands.buildPlans(), commands.planWarnings()]);
-        set({ screen: { name: "plan_ready", os, scan, before, plans, warnings, view: "plans", saving: false, error: null } });
+        set({ screen: { name: "plan_ready", os, scan, before, plans, warnings, view: "optimized", saving: false, error: null } });
       } catch (error) {
         fail(error);
       }
@@ -458,7 +455,7 @@ export const useFlow = create<Flow>((set, get) => {
       if (screen.name !== "recovered" || !screen.runs[0]) return;
       try {
         const report = await commands.report(screen.runs[0].id);
-        if (report) set({ screen: { name: "report", os: screen.os, report, view: "summary" } });
+        if (report) set({ screen: { name: "report", os: screen.os, report } });
         else await get().backToStart();
       } catch (error) {
         fail(error);
@@ -470,16 +467,10 @@ export const useFlow = create<Flow>((set, get) => {
       if (screen.name !== "waiting") return;
       try {
         const report = await commands.report(screen.run.id);
-        if (report) set({ screen: { name: "report", os: screen.os, report, view: "summary" } });
+        if (report) set({ screen: { name: "report", os: screen.os, report } });
       } catch (error) {
         set({ screen: { ...screen, error: asCommandError(error) } });
       }
-    },
-
-    setReportView: (view) => {
-      const { tab, screen, history } = get();
-      if (tab === "history" && history.open) set({ history: { ...history, open: { ...history.open, view } } });
-      else if (screen.name === "report") set({ screen: { ...screen, view } });
     },
 
     openTab: async (tab) => {
@@ -501,7 +492,7 @@ export const useFlow = create<Flow>((set, get) => {
     },
 
     openHistoryRun: async (id) => {
-      set({ tab: "history", overlay: null, history: { ...get().history, open: { id, report: null, view: "summary", error: null } } });
+      set({ tab: "history", overlay: null, history: { ...get().history, open: { id, report: null, error: null } } });
       try {
         const report = await commands.report(id);
         const open = get().history.open;

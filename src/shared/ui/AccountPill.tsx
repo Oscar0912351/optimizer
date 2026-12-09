@@ -11,6 +11,7 @@ export function AccountPill() {
   const copySignInLink = useFlow((s) => s.copySignInLink);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const hasMenu = account.state === "signing_in" || account.state === "signed_in";
 
   useEffect(() => {
     if (!open) return;
@@ -25,59 +26,73 @@ export function AccountPill() {
     };
   }, [open]);
 
+  const shown = open && hasMenu;
+  const act = (run: () => Promise<void>) => () => {
+    setOpen(false);
+    void run();
+  };
+
   switch (account.state) {
     case "guest":
       return (
-        <button className="acct" onClick={() => void signIn()}>
-          {en.account.signIn}
-        </button>
-      );
-    case "signing_in":
-      return (
-        <div className="acct-wait" role="status">
-          <span className="acct off">{en.account.signingIn}</span>
-          {!account.browser_opened && (
-            <button className="link" onClick={() => void copySignInLink()}>
-              {en.account.copyLink}
-            </button>
-          )}
-          <button className="link" onClick={() => void cancelSignIn()}>
-            {en.account.cancel}
+        <div className="acct-box">
+          <button className="acct" onClick={() => void signIn()}>
+            {en.account.signIn}
           </button>
         </div>
       );
     case "unavailable":
       return (
-        <span className="acct off" tabIndex={0} title={en.account.unavailableHint} aria-description={en.account.unavailableHint}>
-          {en.account.unavailable}
-        </span>
+        <div className="acct-box">
+          <span className="acct na" tabIndex={0} title={en.account.unavailableHint} aria-description={en.account.unavailableHint}>
+            {en.account.unavailable}
+          </span>
+        </div>
+      );
+    case "signing_in":
+      return (
+        <div className="acct-box" ref={box}>
+          <button className="acct" aria-haspopup="menu" aria-expanded={shown} onClick={() => setOpen(!open)}>
+            <i className="spin" aria-hidden="true" />
+            <span role="status">{en.account.signingIn}</span>
+          </button>
+          {shown && (
+            <div className="pop glass solid" role="menu">
+              <div className="pop-h">
+                <b>{en.account.signingIn}</b>
+                <span>{en.account.signingInBody}</span>
+              </div>
+              <button role="menuitem" autoFocus onClick={act(copySignInLink)}>
+                {en.account.copyLink}
+              </button>
+              <button role="menuitem" onClick={act(cancelSignIn)}>
+                {en.account.cancel}
+              </button>
+            </div>
+          )}
+        </div>
       );
     case "signed_in":
       return (
         <div className="acct-box" ref={box}>
-          <button className="acct" aria-haspopup="menu" aria-expanded={open} aria-label={en.account.menu(account.handle)} onClick={() => setOpen(!open)}>
+          <button className="acct" aria-haspopup="menu" aria-expanded={shown} aria-label={en.account.menu(account.handle)} onClick={() => setOpen(!open)}>
             <span className="av" aria-hidden="true">
               {account.handle.charAt(0).toUpperCase()}
             </span>
-            @{account.handle}
+            <span>@{account.handle}</span>
           </button>
-          {open && (
-            <div className="pop" role="menu">
-              <div className="who">{account.display_name || `@${account.handle}`}</div>
-              <div className="mute pop-sub">{account.offline ? en.account.offline : en.account.signedInWith}</div>
-              <div className="row">
-                <button
-                  className="link"
-                  role="menuitem"
-                  autoFocus
-                  onClick={() => {
-                    setOpen(false);
-                    void signOut();
-                  }}
-                >
-                  {en.account.signOut}
-                </button>
+          {shown && (
+            <div className="pop glass solid" role="menu">
+              <div className="pop-h">
+                <b>{account.display_name || `@${account.handle}`}</b>
+                <span>
+                  {account.display_name ? `@${account.handle} · ` : ""}
+                  {account.offline ? en.account.offline : en.account.signedInWith}
+                </span>
               </div>
+              <button role="menuitem" autoFocus onClick={act(signOut)}>
+                {en.account.signOut}
+              </button>
             </div>
           )}
         </div>

@@ -1,8 +1,9 @@
 import type { Reboot, UndoStatus } from "../../shared/bindings";
 import { en, tweakTitle } from "../../shared/i18n/en";
+import { Arrow } from "../../shared/ui/icons";
 import { Modal } from "../../shared/ui/Overlay";
+import { errorText } from "../../shared/ui/parts";
 import { useFlow, type Overlay } from "../../app/store";
-import { errorText } from "../blocked/Failed";
 
 const RANK: Record<Reboot, number> = { none: 0, sign_out: 1, required: 2 };
 
@@ -22,10 +23,10 @@ export function ConfirmUndo({ overlay }: { overlay: Extract<Overlay, { name: "co
       {overlay.irreversible > 0 && <p className="num">{en.undo.irreversible(overlay.irreversible)}</p>}
       {reboot !== "none" && <p>{reboot === "required" ? en.undo.restart : en.undo.signOut}</p>}
       <div className="acts">
-        <button className="link" autoFocus onClick={close}>
+        <button className="btn glass md" autoFocus onClick={close}>
           {en.common.cancel}
         </button>
-        <button className="btn btn-1" disabled={overlay.undoable.length === 0} onClick={() => void undo(overlay.run)}>
+        <button className="cta sm" disabled={overlay.undoable.length === 0} onClick={() => void undo(overlay.run)}>
           {en.undo.confirm}
         </button>
       </div>
@@ -59,10 +60,11 @@ export function UndoResult({ overlay }: { overlay: Extract<Overlay, { name: "und
   ].filter(Boolean);
   const restoredSingle = single !== null && result.items.some((i) => i.tweak === single && (i.status === "restored" || i.status === "restored_pending_reboot"));
   const title = result.reboot === "required" ? en.undo.restartTitle : result.reboot === "sign_out" ? en.undo.signOutTitle : en.undo.doneTitle;
+  const summary = lines.length > 0 ? lines.join(" ") : drifted.length > 0 ? null : en.undo.nothing;
   const close = () => setOverlay(null);
   return (
     <Modal title={title} wide onClose={close}>
-      <p className="num">{lines.length > 0 ? lines.join(" ") : drifted.length > 0 ? "" : en.undo.nothing}</p>
+      {summary && <p className="num">{summary}</p>}
       {restoredSingle && <p>{en.undo.excluded}</p>}
       {result.items
         .filter((i) => i.status === "failed" && i.error)
@@ -72,25 +74,27 @@ export function UndoResult({ overlay }: { overlay: Extract<Overlay, { name: "und
           </p>
         ))}
       {drifted.length > 0 && (
-        <div className="dl">
-          {drifted.map((item) => (
-            <div className="r" key={`${item.run}-${item.tweak}`}>
-              <dt className="warn">{en.undo.drifted}</dt>
-              <dd>
-                {tweakTitle(item.tweak)}
-                <small>{en.undo.driftedBody}</small>
-                <button className="link" onClick={() => void undoTweak(item.run, item.tweak, true)}>
-                  {en.undo.restoreAnyway}
-                </button>
-              </dd>
-            </div>
-          ))}
+        <div className="scroll">
+          <dl className="costs">
+            {drifted.map((item) => (
+              <div className="ct" key={`${item.run}-${item.tweak}`}>
+                <dt>{en.undo.drifted}</dt>
+                <dd>
+                  {tweakTitle(item.tweak)}
+                  <small>{en.undo.driftedBody}</small>
+                  <button className="link" onClick={() => void undoTweak(item.run, item.tweak, true)}>
+                    {en.undo.restoreAnyway}
+                  </button>
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       )}
       <div className="acts">
         {restoredSingle && single && (
           <button
-            className="link"
+            className="btn glass md"
             onClick={() => {
               close();
               void keepInPlans(single);
@@ -100,16 +104,16 @@ export function UndoResult({ overlay }: { overlay: Extract<Overlay, { name: "und
           </button>
         )}
         {result.reboot === "none" ? (
-          <button className="btn btn-1" autoFocus onClick={close}>
+          <button className="cta sm" autoFocus onClick={close}>
             {en.undo.done}
           </button>
         ) : (
           <>
-            <button className="link" autoFocus onClick={close}>
+            <button className="btn glass md" autoFocus onClick={close}>
               {en.undo.later}
             </button>
-            <button className="btn btn-1" onClick={() => void (result.reboot === "required" ? restartNow() : signOutNow())}>
-              {result.reboot === "required" ? en.waiting.restartNow : en.waiting.signOutNow}
+            <button className="cta sm" onClick={() => void (result.reboot === "required" ? restartNow() : signOutNow())}>
+              {result.reboot === "required" ? en.waiting.restartNow : en.waiting.signOutNow} <Arrow />
             </button>
           </>
         )}
@@ -124,7 +128,7 @@ export function UndoFailed({ overlay }: { overlay: Extract<Overlay, { name: "und
     <Modal title={en.errors.title} alert onClose={() => setOverlay(null)}>
       <p className="mono">{errorText(overlay.error)}</p>
       <div className="acts">
-        <button className="btn btn-1" autoFocus onClick={() => setOverlay(null)}>
+        <button className="btn glass md" autoFocus onClick={() => setOverlay(null)}>
           {en.common.close}
         </button>
       </div>

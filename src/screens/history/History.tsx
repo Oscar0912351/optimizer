@@ -1,31 +1,11 @@
-import { useEffect, useState } from "react";
 import type { History_Serialize, RunSummary_Serialize } from "../../shared/bindings";
 import { longDate, planName } from "../../shared/format";
 import { en } from "../../shared/i18n/en";
+import type { Seg } from "../../shared/ui/Dial";
+import { Chevron } from "../../shared/ui/icons";
+import { Dot, ErrorFlag, Facts, Loading, Sheet, Under, type Fact } from "../../shared/ui/parts";
 import { useFlow } from "../../app/store";
-import { errorText } from "../blocked/Failed";
 import { Report } from "../report/Report";
-import "./History.css";
-
-/** 07 §6: skeleton lines only when an answer takes longer than 250 ms. */
-function Loading({ label }: { label: string }) {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), 250);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return (
-    <div className="loading" aria-busy="true" aria-label={label}>
-      {shown && (
-        <>
-          <div className="skel w70" />
-          <div className="skel" />
-          <div className="skel w45" />
-        </>
-      )}
-    </div>
-  );
-}
 
 function stateText(run: RunSummary_Serialize, history: History_Serialize): string {
   const owned = history.owned[run.id];
@@ -33,7 +13,13 @@ function stateText(run: RunSummary_Serialize, history: History_Serialize): strin
   return en.history.states[run.state];
 }
 
-/** 07 §5.8: every run, newest first, and undo of everything. */
+function stateColor(run: RunSummary_Serialize, history: History_Serialize): Seg {
+  if (run.undone > 0 && !history.owned[run.id]) return "dim";
+  if (run.state === "interrupted") return "red";
+  return run.state === "completed" ? "ok" : "wait";
+}
+
+/** 07 §5.8, 07b D13: every run, newest first. The dial shows what Undo all can restore. */
 export function History() {
   const history = useFlow((s) => s.history);
   const loadHistory = useFlow((s) => s.loadHistory);
@@ -44,74 +30,95 @@ export function History() {
   const open = history.open;
 
   if (open) {
-    if (open.report) return <Report report={open.report} view={open.view} context="history" />;
+    if (open.report) return <Report report={open.report} context="history" />;
     return (
-      <main className="screen hist screen-enter">
+      <Sheet title={en.history.title} busy={!open.error}>
         {open.error ? (
-          <div className="err-panel hist-err" role="alert">
-            <b>{en.errors.title}</b>
-            <p className="mono">{errorText(open.error)}</p>
-            <button className="btn btn-2 btn-s" onClick={closeHistoryRun}>
-              {en.report.backToHistory}
-            </button>
+          <div className="list">
+            <ErrorFlag
+              error={open.error}
+              action={
+                <button className="link" onClick={closeHistoryRun}>
+                  {en.report.backToHistory}
+                </button>
+              }
+            />
           </div>
         ) : (
           <Loading label={en.report.loading} />
         )}
-      </main>
+      </Sheet>
     );
   }
 
   const data = history.data;
-  const owned = data ? Object.values(data.owned).filter((o) => o !== undefined) : [];
+  if (history.error || !data) {
+    return (
+      <Sheet title={en.history.title} busy={!history.error}>
+        {history.error ? (
+          <div className="list">
+            <ErrorFlag
+              error={history.error}
+              action={
+                <button className="link" onClick={() => void loadHistory()}>
+                  {en.common.retry}
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <Loading label={en.history.loading} />
+        )}
+      </Sheet>
+    );
+  }
+
+  if (data.runs.length === 0) {
+    return (
+      <Under main>
+        <button className="btn glass" onClick={() => void openTab("optimize")}>
+          {en.history.goToOptimize}
+        </button>
+      </Under>
+    );
+  }
+
+  const owned = Object.values(data.owned).filter((o) => o !== undefined);
   const undoable = owned.reduce((n, o) => n + o.undoable.length, 0);
   const irreversible = owned.reduce((n, o) => n + o.irreversible.length, 0);
+  const facts: Fact[] = [
+    { text: en.history.runs(data.runs.length) },
+    ...(undoable + irreversible > 0 ? [{ text: en.history.inPlace(undoable + irreversible), color: "ok" as const }] : []),
+    ...(irreversible > 0 ? [{ text: en.plans.cannotUndoCount(irreversible), color: "red" as const }] : []),
+  ];
   return (
-    <main className="screen hist screen-enter">
-      <div className="hist-h">
-        <h1 className="disp">{en.history.title}</h1>
-        <button className="btn btn-2 btn-s num" disabled={undoable === 0} onClick={() => void askUndo(null)}>
-          {undoable > 0 ? en.history.undoAllCount(undoable) : en.history.undoAll}
-        </button>
-      </div>
-      {history.error ? (
-        <div className="err-panel hist-err" role="alert">
-          <b>{en.errors.title}</b>
-          <p className="mono">{errorText(history.error)}</p>
-          <button className="btn btn-2 btn-s" onClick={() => void loadHistory()}>
-            {en.common.retry}
+    <>
+      <Under>
+        <Facts facts={facts} />
+        <div className="acts">
+          <button className="btn glass lg num" disabled={undoable === 0} onClick={() => void askUndo(null)}>
+            {undoable > 0 ? en.history.undoAllCount(undoable) : en.history.undoAll}
           </button>
         </div>
-      ) : !data ? (
-        <Loading label={en.history.loading} />
-      ) : data.runs.length === 0 ? (
-        <div className="empty">
-          <h2>{en.history.emptyTitle}</h2>
-          <p>{en.history.emptyBody}</p>
-          <div>
-            <button className="btn btn-1" onClick={() => void openTab("optimize")}>
-              {en.history.goToOptimize}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <ul className="runs scroll">
-            {data.runs.map((run) => (
-              <li key={run.id}>
-                <button aria-label={en.history.open(planName(run.plan), longDate(run.started_at))} onClick={() => void openHistoryRun(run.id)}>
-                  <span className="p">{planName(run.plan)}</span>
-                  <span className="s num">{longDate(run.started_at)}</span>
-                  <span className="s num">{en.history.applied(run.applied, run.reverted)}</span>
-                  <span className="s">{stateText(run, data)}</span>
-                  <span className="caret" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {undoable + irreversible > 0 && <p className="hist-note num">{en.history.note(undoable, irreversible)}</p>}
-        </>
-      )}
-    </main>
+      </Under>
+      <Sheet title={en.history.title} sub={undoable + irreversible > 0 ? en.history.note(undoable, irreversible) : undefined}>
+        <ul className="list">
+          {data.runs.map((run) => (
+            <li className="row" key={run.id}>
+              <Dot color={stateColor(run, data)} />
+              <button className="t" aria-label={en.history.open(planName(run.plan), longDate(run.started_at))} onClick={() => void openHistoryRun(run.id)}>
+                {planName(run.plan)}
+              </button>
+              <span className="tag num">{en.history.applied(run.applied, run.reverted)}</span>
+              <span className="end pass st">
+                {stateText(run, data)} <Chevron />
+              </span>
+              <span className="b num">{longDate(run.started_at)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="sf">{en.history.stored}</div>
+      </Sheet>
+    </>
   );
 }

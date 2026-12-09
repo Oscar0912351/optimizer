@@ -1,6 +1,7 @@
-import type { Cost, Finding_Serialize, PlanItem_Serialize, Plan_Serialize, ScanResult_Serialize, SkipReason } from "../../shared/bindings";
+import type { Cost, Finding_Serialize, PlanItem_Serialize, Plan_Serialize, Reboot, ScanResult_Serialize, SkipReason } from "../../shared/bindings";
 import { known } from "../../shared/format";
 import { en } from "../../shared/i18n/en";
+import type { Fact } from "../../shared/ui/parts";
 
 /** Selected changes, startup apps counted one by one (04 §9). */
 export function changeCount(items: PlanItem_Serialize[]): number {
@@ -19,10 +20,39 @@ export function finishNote(plan: Plan_Serialize): string | null {
 
 const COST_ORDER: Cost[] = ["irreversible", "security", "feature", "power", "stability"];
 
-/** The one cost in words beside a change (07 §1.1); the strongest first. */
-export function costWord(costs: Cost[]): { text: string; bad: boolean; none: boolean } {
+/** Costs that are marked red wherever they are shown (07b §10.1). */
+export function isRedCost(costs: Cost[]): boolean {
+  return costs.includes("irreversible") || costs.includes("security");
+}
+
+/** The one cost in words beside a change (07 §1.1), the strongest first, and when it takes effect. */
+export function costTag(costs: Cost[], reboot: Reboot): string {
   const cost = COST_ORDER.find((c) => costs.includes(c));
-  return cost ? { text: en.costs[cost], bad: cost === "irreversible", none: false } : { text: en.costs.none, bad: false, none: true };
+  const when = reboot === "required" ? en.costs.restart : reboot === "sign_out" ? en.costs.signOut : null;
+  return [cost ? en.costs[cost] : null, when].filter(Boolean).join(" · ");
+}
+
+/** The three facts under the dial: how it finishes, what can be undone, and the strongest cost (07b §10.2). */
+export function planFacts(plan: Plan_Serialize): Fact[] {
+  const selected = plan.items.filter((i) => i.selected);
+  if (selected.length === 0) return [];
+  const has = (cost: Cost) => selected.some((i) => i.costs.includes(cost));
+  const irreversible = selected.filter((i) => i.costs.includes("irreversible")).length;
+  const reboot = plan.summary.reboot;
+  const cost: Fact | null = has("security")
+    ? { text: en.plans.lowersSecurity, color: "red" }
+    : has("feature")
+      ? { text: en.plans.costsFeatures, color: "ember" }
+      : has("power")
+        ? { text: en.plans.usesMorePower, color: "ember" }
+        : has("stability")
+          ? { text: en.costs.stability, color: "ember" }
+          : null;
+  return [
+    { text: reboot === "required" ? en.plans.restartOnce : reboot === "sign_out" ? en.plans.signOutOnce : en.plans.noRestart },
+    irreversible > 0 ? { text: en.plans.cannotUndoCount(irreversible), color: "red" } : { text: en.plans.allUndoable },
+    ...(cost ? [cost] : []),
+  ];
 }
 
 export function findingText(finding: Finding_Serialize, scan: ScanResult_Serialize): string {

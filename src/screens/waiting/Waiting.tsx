@@ -1,9 +1,11 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ItemStatus } from "../../shared/bindings";
+import type { ItemStatus, RunItem_Serialize } from "../../shared/bindings";
 import { en, tweakTitle } from "../../shared/i18n/en";
-import { errorText } from "../blocked/Failed";
+import { Arrow } from "../../shared/ui/icons";
+import { Dot, ErrorFlag, Group, Loading, Sheet, Switch, Under } from "../../shared/ui/parts";
+import { statusSeg } from "../../app/dial";
 import { pendingItems, useFlow, type Screen } from "../../app/store";
-import "./Waiting.css";
+import { StatusText } from "../report/StatusText";
 
 type Props = { screen: Extract<Screen, { name: "waiting" }> };
 
@@ -17,6 +19,21 @@ function later() {
   getCurrentWindow()
     .close()
     .catch((error: unknown) => console.error("closing the window failed", error));
+}
+
+function Rows({ items }: { items: RunItem_Serialize[] }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li className="row" key={item.tweak}>
+          <Dot color={statusSeg(item.status)} />
+          <span className="t">{tweakTitle(item.tweak)}</span>
+          <StatusText status={item.status} text={item.status === "applied" ? undefined : when(item.status)} />
+          <span className="b">{en.tweaks[item.tweak]?.body}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** 07 §5.6: a run waits for a restart, a sign-out or Windows (05 §8). */
@@ -34,15 +51,18 @@ export function Waiting({ screen }: Props) {
 
   if (screen.checking) {
     return (
-      <main className="screen wait screen-enter" aria-busy="true">
-        <h1 className="disp">{en.waiting.checking}</h1>
-        <p className="sub">{en.waiting.checkingBody}</p>
-      </main>
+      <>
+        <Under>
+          <p className="hint">{en.waiting.checkingBody}</p>
+        </Under>
+        <Sheet title={en.waiting.checking} busy>
+          <Loading label={en.waiting.checking} />
+        </Sheet>
+      </>
     );
   }
 
-  const applied = screen.run.items.filter((i) => i.status === "applied").length;
-  const counted = applied + pending.length;
+  const applied = screen.run.items.filter((i) => i.status === "applied");
   const title = needsRestart ? en.waiting.restartTitle : needsSignOut ? en.waiting.signOutTitle : en.waiting.windowsTitle;
   const takeEffect = needsRestart
     ? en.waiting.takeEffectRestart(pending.length)
@@ -51,80 +71,84 @@ export function Waiting({ screen }: Props) {
       : en.waiting.takeEffectWindows(pending.length);
   const reopen = screen.run.reopen;
   const canReopen = needsRestart && reopen !== null && (reopen.state === "scheduled" || reopen.state === "turned_off");
+  const groups = (["pending_reboot", "pending_sign_out", "in_progress"] as const)
+    .map((status) => ({ status, items: pending.filter((i) => i.status === status) }))
+    .filter((g) => g.items.length > 0);
   return (
-    <main className="screen wait screen-enter">
-      <h1 className="disp">{title}</h1>
-      <p className="sub num">
-        {en.waiting.summary(applied, counted)} {takeEffect}
-      </p>
-      {screen.restart?.restart === "not_full" && <p className="flag">{en.waiting.notFull}</p>}
-      <div className="cols">
-        <div>
-          <ul className="rows list">
-            {pending.map((item) => (
-              <li key={item.tweak}>
-                {tweakTitle(item.tweak)}
-                <span>{when(item.status)}</span>
-              </li>
-            ))}
-          </ul>
-          {!onlyWindows && <p className="warnline">{en.waiting.saveWork}</p>}
-        </div>
-        <div>
-          {canReopen ? (
-            <div className="opt">
-              <button
-                className="tog"
-                role="switch"
-                aria-checked={reopen.state === "scheduled"}
-                aria-labelledby="reopen-l"
-                onClick={() => void setReopen(reopen.state !== "scheduled")}
-              />
-              <span id="reopen-l">
-                {en.waiting.reopen}
-                <small>{en.waiting.reopenBody(pending.length)}</small>
-              </span>
-            </div>
-          ) : (
-            needsRestart && <p className="opt-note">{en.waiting.reopenManual}</p>
-          )}
-          <p className="opt-note">{needsRestart ? en.waiting.restartBody : needsSignOut ? en.waiting.signOutBody : en.waiting.windowsBody}</p>
-        </div>
-      </div>
-      {screen.error && (
-        <div className="err-panel" role="alert">
-          <b>{en.errors.title}</b>
-          <p className="mono">{errorText(screen.error)}</p>
-        </div>
-      )}
-      <div className="foot">
-        <div className="foot-l">
-          <button className="link" onClick={later}>
+    <>
+      <Under>
+        <p className="hint num">
+          {takeEffect} {!onlyWindows && en.waiting.saveWork}
+        </p>
+        <div className="acts">
+          <button className="btn glass lg" onClick={later}>
             {en.waiting.later}
           </button>
-          <button className="link" onClick={() => void askUndo(screen.run.id)}>
-            {en.waiting.undoRun}
-          </button>
-          {onlyWindows && (
-            <button className="link" onClick={() => void showWaitingReport()}>
-              {en.recovered.viewReport}
+          {needsRestart ? (
+            <button className="cta" onClick={() => void restartNow()}>
+              {en.waiting.restartNow} <Arrow />
+            </button>
+          ) : needsSignOut ? (
+            <button className="cta" onClick={() => void signOutNow()}>
+              {en.waiting.signOutNow} <Arrow />
+            </button>
+          ) : (
+            <button className="cta" onClick={() => void checkWaiting()}>
+              {en.waiting.checkAgain}
             </button>
           )}
         </div>
-        {needsRestart ? (
-          <button className="btn btn-1" onClick={() => void restartNow()}>
-            {en.waiting.restartNow}
+      </Under>
+      <Sheet
+        title={title}
+        sub={en.waiting.summary(applied.length, screen.run.items.length)}
+        aside={
+          <button className="ghost" onClick={() => void askUndo(screen.run.id)}>
+            {en.waiting.undoRun}
           </button>
-        ) : needsSignOut ? (
-          <button className="btn btn-1" onClick={() => void signOutNow()}>
-            {en.waiting.signOutNow}
-          </button>
-        ) : (
-          <button className="btn btn-1" onClick={() => void checkWaiting()}>
-            {en.waiting.checkAgain}
-          </button>
+        }
+      >
+        <div className="list">
+          {screen.error && <ErrorFlag error={screen.error} />}
+          {screen.restart?.restart === "not_full" && (
+            <div className="flag" role="alert">
+              <b>{en.waiting.notFull}</b>
+            </div>
+          )}
+          {canReopen && (
+            <div className="row">
+              <span className="t" id="reopen-l">
+                {en.waiting.reopen}
+              </span>
+              <Switch on={reopen.state === "scheduled"} labelledBy="reopen-l" onChange={(on) => void setReopen(on)} />
+              <span className="b num">{en.waiting.reopenBody(pending.length)}</span>
+            </div>
+          )}
+          <p className="note">
+            {needsRestart ? en.waiting.restartBody : needsSignOut ? en.waiting.signOutBody : en.waiting.windowsBody}
+            {needsRestart && !canReopen && ` ${en.waiting.reopenManual}`}
+          </p>
+          {groups.map((group) => (
+            <section key={group.status}>
+              <Group title={when(group.status)} note={group.items.length} />
+              <Rows items={group.items} />
+            </section>
+          ))}
+          {applied.length > 0 && (
+            <section>
+              <Group title={en.status.applied} note={applied.length} />
+              <Rows items={applied} />
+            </section>
+          )}
+        </div>
+        {onlyWindows && (
+          <div className="sf">
+            <button className="link" onClick={() => void showWaitingReport()}>
+              {en.recovered.viewReport}
+            </button>
+          </div>
         )}
-      </div>
-    </main>
+      </Sheet>
+    </>
   );
 }

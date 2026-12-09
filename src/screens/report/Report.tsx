@@ -1,19 +1,22 @@
 import type { Comparison_Serialize, MetricId, RestorePoint_Serialize, RunItem_Serialize, RunReport_Serialize } from "../../shared/bindings";
 import { clockTime, known, longDate, metricChange, metricValue, planName } from "../../shared/format";
 import { en, tweakTitle } from "../../shared/i18n/en";
-import { useFlow, type ReportView } from "../../app/store";
+import { Arrow } from "../../shared/ui/icons";
+import { Dot, Facts, Group, Sheet, Under, type Fact } from "../../shared/ui/parts";
+import { reportSeg } from "../../app/dial";
+import { useFlow } from "../../app/store";
 import { bucketOf, statusText, undoneAs, type Bucket } from "./status";
-import "./Report.css";
+import { StatusText } from "./StatusText";
 
 type Props = {
   report: RunReport_Serialize;
-  view: ReportView;
-  /** After a run on the Optimize tab, or opened from History. */
+  /** After a run on the Optimize page, or opened from History. */
   context: "run" | "history";
 };
 
 const TABLE: MetricId[] = ["cpu_idle", "dpc", "interrupt", "mem_used", "processes", "services", "boot_total"];
 const IDLE_NOTES = new Set(["skipped", "disturbed", "different_power_source", "shortly_after_start", "conditions_unknown"]);
+const PENDING = ["pending_reboot", "pending_sign_out", "in_progress"];
 
 function restoreLine(point: RestorePoint_Serialize | null): string | null {
   if (!point) return null;
@@ -34,7 +37,7 @@ function value(probe: Comparison_Serialize["before"]): number | null {
 }
 
 function Verdict({ c }: { c: Comparison_Serialize }) {
-  if (c.note === "same_boot" || c.note === "not_full_boot") return <span className="mute">{en.report.notes[c.note]}</span>;
+  if (c.note === "same_boot" || c.note === "not_full_boot") return <span>{en.report.notes[c.note]}</span>;
   const change = c.change ?? null;
   switch (c.verdict) {
     case "better":
@@ -42,32 +45,39 @@ function Verdict({ c }: { c: Comparison_Serialize }) {
     case "worse":
       return <span className="bad">{change !== null ? `${metricChange(c.id, change)} · ` : ""}{en.report.worse}</span>;
     case "no_difference":
-      return <span className="mute">{en.report.noChange}</span>;
+      return <span>{en.report.noChange}</span>;
     case "unavailable":
-      return <span className="mute">{en.common.dash}</span>;
+      return <span>{en.common.dash}</span>;
   }
 }
 
+/** 06 §8: before and after, and the engine's verdict when it gives one. Missing values are `—`. */
 function Measured({ report }: { report: RunReport_Serialize }) {
   const { before } = report.run.measurements;
   const rows = report.comparisons?.filter((c) => TABLE.includes(c.id)) ?? [];
   const idleNote = rows.find((c) => c.note && IDLE_NOTES.has(c.note))?.note;
   const rated = rows.some((c) => c.verdict !== "unavailable");
   return (
-    <div className="rsec">
-      <div className="sec">
-        {en.report.measured} {idleNote && <span>{en.report.notes[idleNote]}</span>}
-      </div>
+    <section>
+      <Group title={en.report.measured} note={idleNote ? en.report.notes[idleNote] : undefined} />
       {rows.length === 0 ? (
-        <p className="notes">{before === null || before.status === "skipped" ? en.report.notMeasured : en.report.afterSkipped}</p>
+        <p className="note">{before === null || before.status === "skipped" ? en.report.notMeasured : en.report.afterSkipped}</p>
       ) : (
-        <table className="m num">
+        <table className="mt num">
           <thead>
             <tr>
               <th scope="col">{en.report.metric}</th>
-              <th scope="col">{en.report.before}</th>
-              <th scope="col">{en.report.after}</th>
-              {rated && <th scope="col">{en.report.change}</th>}
+              <th scope="col" className="v">
+                {en.report.before}
+              </th>
+              <th scope="col" className="v">
+                {en.report.after}
+              </th>
+              {rated && (
+                <th scope="col" className="d">
+                  {en.report.change}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -86,7 +96,7 @@ function Measured({ report }: { report: RunReport_Serialize }) {
           </tbody>
         </table>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -94,93 +104,6 @@ function headline(items: RunItem_Serialize[]): string {
   const applied = items.filter((i) => i.status === "applied").length;
   if (items.length === 0) return en.report.nothing;
   return applied === items.length ? en.report.allVerified(applied) : en.report.someVerified(applied, items.length);
-}
-
-function Summary({ report, context }: { report: RunReport_Serialize; context: Props["context"] }) {
-  const setReportView = useFlow((s) => s.setReportView);
-  const catalog = useFlow((s) => s.catalog);
-  const run = report.run;
-  const count = (test: (i: RunItem_Serialize) => boolean) => run.items.filter(test).length;
-  const reverted = run.items.filter((i) => i.status === "reverted");
-  const notRestored = count((i) => i.status === "failed_not_restored");
-  const sentences = [
-    reverted.length > 0 ? en.report.reverted(reverted.map((i) => tweakTitle(i.tweak)).join(", ")) : null,
-    count((i) => i.status === "failed") > 0 ? en.report.failed(count((i) => i.status === "failed")) : null,
-    count((i) => i.status === "not_effective") > 0 ? en.report.notEffective(count((i) => i.status === "not_effective")) : null,
-    count((i) => ["pending_reboot", "pending_sign_out", "in_progress"].includes(i.status as string)) > 0
-      ? en.report.pending(count((i) => ["pending_reboot", "pending_sign_out", "in_progress"].includes(i.status as string)))
-      : null,
-    count((i) => i.status === "cancelled") > 0 ? en.report.cancelled(count((i) => i.status === "cancelled")) : null,
-    count((i) => typeof i.status === "object") > 0 ? en.report.skipped(count((i) => typeof i.status === "object")) : null,
-    count((i) => undoneAs(run, i) !== null) > 0 ? en.report.undone(count((i) => undoneAs(run, i) !== null)) : null,
-  ].filter(Boolean);
-  const documented = run.items.some((i) => i.status === "applied" && catalog[i.tweak]?.effect === "documented");
-  const restore = restoreLine(run.restore_point);
-  return (
-    <main className="screen rep screen-enter">
-      <div className="when num">{en.report.when(planName(run.plan), longDate(run.started_at))}</div>
-      <h1 className="disp num">{headline(run.items)}</h1>
-      <p className="sub num">
-        {sentences.join(" ")}{" "}
-        {run.items.length > 0 && (
-          <button className="link" onClick={() => setReportView("changes")}>
-            {en.report.seeChanges}
-          </button>
-        )}
-      </p>
-      <div className="scroll rep-body">
-      {run.state === "interrupted" && (
-        <p className="flag info">
-          {en.report.interrupted}
-          <small>{en.report.interruptedBody}</small>
-        </p>
-      )}
-      {notRestored > 0 && (
-        <p className="flag err" role="alert">
-          {en.report.failedNotRestored(notRestored)}
-          <small>{en.report.failedNotRestoredBody}</small>
-        </p>
-      )}
-      <Measured report={report} />
-      <div className="notes">
-        {documented && <p>{en.report.documentedNote}</p>}
-        {restore && <p>{restore}</p>}
-      </div>
-      </div>
-      <Foot report={report} context={context} />
-    </main>
-  );
-}
-
-function Foot({ report, context, changes }: { report: RunReport_Serialize; context: Props["context"]; changes?: boolean }) {
-  const askUndo = useFlow((s) => s.askUndo);
-  const scanThisPc = useFlow((s) => s.scanThisPc);
-  const setReportView = useFlow((s) => s.setReportView);
-  const closeHistoryRun = useFlow((s) => s.closeHistoryRun);
-  return (
-    <div className="foot">
-      <div className="foot-l">
-        {report.owned.undoable.length > 0 && (
-          <button className="link" onClick={() => void askUndo(report.run.id)}>
-            {en.report.undoRun}
-          </button>
-        )}
-      </div>
-      {changes ? (
-        <button className="btn btn-2" onClick={() => setReportView("summary")}>
-          {en.report.backToReport}
-        </button>
-      ) : context === "history" ? (
-        <button className="btn btn-2" onClick={closeHistoryRun}>
-          {en.report.backToHistory}
-        </button>
-      ) : (
-        <button className="btn btn-1" onClick={() => void scanThisPc()}>
-          {en.report.scanAgain}
-        </button>
-      )}
-    </div>
-  );
 }
 
 const BUCKETS: Bucket[] = ["problems", "waiting", "applied", "undone", "skipped"];
@@ -193,19 +116,31 @@ function ItemRow({ report, item }: { report: RunReport_Serialize; item: RunItem_
   const undone = undoneAs(run, item);
   const undoable = report.owned.undoable.includes(item.tweak);
   const irreversible = report.owned.irreversible.includes(item.tweak);
-  const bad = item.status === "failed" || item.status === "failed_not_restored";
   const status = undone ? (undone === "restored" ? en.status.undone : en.status.undonePending) : statusText(item.status);
   const manual = irreversible ? (item.tweak.startsWith("apps.remove.") ? en.report.reinstall : en.tweaks[item.tweak]?.body) : null;
+  const body = item.error ? null : (manual ?? en.tweaks[item.tweak]?.body);
+  const tamper = undone !== null && item.tweak === "security.defender-realtime.off";
   return (
-    <div className="item nochk">
-      <span className="nm">{tweakTitle(item.tweak)}</span>
-      <span className={`ex${bad ? " bad" : ""}`}>
-        {status}
-        {item.error && <span className="mono err-code"> · {item.error.message}</span>}
-        {manual && ` · ${manual}`}
-        {undone && item.tweak === "security.defender-realtime.off" && (
+    <li className="row">
+      <Dot color={reportSeg(run, item)} />
+      <span className="t">{tweakTitle(item.tweak)}</span>
+      {irreversible && <span className="tag">{en.costs.irreversible}</span>}
+      {undoable ? (
+        <span className="end swap">
+          <StatusText status={item.status} text={status} />
+          <button className="mini" disabled={undoingTweak !== null} onClick={() => void undoTweak(run.id, item.tweak, false)}>
+            {undoingTweak === item.tweak ? en.report.undoing : en.report.undo}
+          </button>
+        </span>
+      ) : (
+        <StatusText status={undone ? "pending" : item.status} text={status} />
+      )}
+      <span className="b">
+        {item.error && <span className="mono">{item.error.message}</span>}
+        {body}
+        {tamper && (
           <>
-            {" · "}
+            {" "}
             {en.report.tamperReminder}{" "}
             <button className="link" onClick={() => void openExternal({ target: "windows_security" })}>
               {en.inspect.openSecurity}
@@ -213,23 +148,47 @@ function ItemRow({ report, item }: { report: RunReport_Serialize; item: RunItem_
           </>
         )}
       </span>
-      <span className={`c${irreversible ? " bad" : ""}`}>
-        {undoable ? (
-          <button className="link" disabled={undoingTweak !== null} onClick={() => void undoTweak(run.id, item.tweak, false)}>
-            {undoingTweak === item.tweak ? en.report.undoing : en.report.undo}
-          </button>
-        ) : irreversible ? (
-          en.costs.irreversible
-        ) : null}
-      </span>
-    </div>
+    </li>
   );
 }
 
-function Changes({ report, context }: { report: RunReport_Serialize; context: Props["context"] }) {
+/**
+ * 07 §5.7, 07b §10.2: the result of a run, also when it is opened from History.
+ * The dial shows what is in place now; the sheet has the measurement, then every change.
+ */
+export function Report({ report, context }: Props) {
+  const askUndo = useFlow((s) => s.askUndo);
+  const scanThisPc = useFlow((s) => s.scanThisPc);
+  const closeHistoryRun = useFlow((s) => s.closeHistoryRun);
   const catalog = useFlow((s) => s.catalog);
   const run = report.run;
+  const count = (test: (i: RunItem_Serialize) => boolean) => run.items.filter(test).length;
+  const inBucket = (bucket: Bucket) => count((i) => bucketOf(run, i) === bucket);
+  const failed = count((i) => i.status === "failed");
+  const notEffective = count((i) => i.status === "not_effective");
+  const notRestored = count((i) => i.status === "failed_not_restored");
+  const pending = count((i) => PENDING.includes(i.status as string));
+  const cancelled = count((i) => i.status === "cancelled");
+  const skipped = count((i) => typeof i.status === "object");
+  const undone = inBucket("undone");
   const reverted = run.items.filter((i) => i.status === "reverted");
+  const sentences = [
+    headline(run.items),
+    failed > 0 ? en.report.failed(failed) : null,
+    notEffective > 0 ? en.report.notEffective(notEffective) : null,
+    pending > 0 ? en.report.pending(pending) : null,
+    cancelled > 0 ? en.report.cancelled(cancelled) : null,
+    skipped > 0 ? en.report.skipped(skipped) : null,
+    undone > 0 ? en.report.undone(undone) : null,
+  ].filter(Boolean);
+  const facts: Fact[] = [
+    { text: en.report.factVerified(inBucket("applied")), color: "ok" as const },
+    ...(undone > 0 ? [{ text: en.report.factUndone(undone) }] : []),
+    ...(inBucket("problems") > 0 ? [{ text: en.report.factAttention(inBucket("problems")), color: "red" as const }] : []),
+    ...(inBucket("waiting") > 0 ? [{ text: en.report.factWaiting(inBucket("waiting")) }] : []),
+  ].slice(0, 3);
+  const documented = run.items.some((i) => i.status === "applied" && catalog[i.tweak]?.effect === "documented");
+  const restore = restoreLine(run.restore_point);
   const groups = BUCKETS.flatMap((bucket): { key: string; title: string; items: RunItem_Serialize[] }[] => {
     const items = run.items.filter((i) => bucketOf(run, i) === bucket && i.status !== "reverted");
     if (bucket !== "applied") return [{ key: bucket, title: en.report.groups[bucket], items }];
@@ -238,34 +197,63 @@ function Changes({ report, context }: { report: RunReport_Serialize; context: Pr
       { key: "comfort", title: en.report.groups.comfort, items: items.filter((i) => catalog[i.tweak]?.group === "comfort") },
     ];
   }).filter((g) => g.items.length > 0);
-  return (
-    <main className="screen rep screen-enter">
-      <div className="when num">{en.report.when(planName(run.plan), longDate(run.started_at))}</div>
-      <h1 className="disp small">{en.report.changes}</h1>
-      {reverted.map((item) => (
-        <p className="flag" key={item.tweak}>
-          {en.report.revertedFlag(tweakTitle(item.tweak))}
-          <small>{en.report.revertedFlagBody}</small>
-        </p>
-      ))}
-      <div className="scroll chg">
-        {groups.map((group) => (
-          <section key={group.key}>
-            <div className="sec">
-              {group.title} <span className="num">{group.items.length}</span>
-            </div>
-            {group.items.map((item) => (
-              <ItemRow key={item.tweak} report={report} item={item} />
-            ))}
-          </section>
-        ))}
-      </div>
-      <Foot report={report} context={context} changes />
-    </main>
-  );
-}
 
-/** 07 §5.7: the result of a run, also when it is opened from History. */
-export function Report({ report, view, context }: Props) {
-  return view === "changes" ? <Changes report={report} context={context} /> : <Summary report={report} context={context} />;
+  return (
+    <>
+      <Under>
+        <Facts facts={facts} />
+        <div className="acts">
+          {report.owned.undoable.length > 0 && (
+            <button className="btn glass lg" onClick={() => void askUndo(run.id)}>
+              {en.report.undoRun}
+            </button>
+          )}
+          {context === "history" ? (
+            <button className="btn glass lg" onClick={closeHistoryRun}>
+              {en.report.backToHistory}
+            </button>
+          ) : (
+            <button className="cta" onClick={() => void scanThisPc()}>
+              {en.report.scanAgain} <Arrow />
+            </button>
+          )}
+        </div>
+      </Under>
+      <Sheet title={en.report.when(planName(run.plan), longDate(run.started_at))} sub={sentences.join(" ")}>
+        <div className="list">
+          {run.state === "interrupted" && (
+            <div className="flag info">
+              <b>{en.report.interrupted}</b>
+              <span>{en.report.interruptedBody}</span>
+            </div>
+          )}
+          {notRestored > 0 && (
+            <div className="flag" role="alert">
+              <b>{en.report.failedNotRestored(notRestored)}</b>
+              <span>{en.report.failedNotRestoredBody}</span>
+            </div>
+          )}
+          {reverted.map((item) => (
+            <div className="flag" key={item.tweak}>
+              <b>{en.report.revertedFlag(tweakTitle(item.tweak))}</b>
+              <span>{en.report.revertedFlagBody}</span>
+            </div>
+          ))}
+          <Measured report={report} />
+          {documented && <p className="note">{en.report.documentedNote}</p>}
+          {restore && <p className="note num">{restore}</p>}
+          {groups.map((group) => (
+            <section key={group.key}>
+              <Group title={group.title} note={group.items.length} />
+              <ul>
+                {group.items.map((item) => (
+                  <ItemRow key={item.tweak} report={report} item={item} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Sheet>
+    </>
+  );
 }

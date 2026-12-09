@@ -15,13 +15,13 @@
       {
         "label": "main",
         "title": "OSSI Optimizer",
-        "width": 980,
-        "height": 680,
-        "minWidth": 860,
+        "width": 1120,
+        "height": 720,
+        "minWidth": 900,
         "minHeight": 600,
         "center": true,
-        "theme": "Light",
-        "backgroundColor": "#F4F3EF",
+        "theme": "Dark",
+        "backgroundColor": "#08080A",
         "decorations": false,
         "shadow": true
       }

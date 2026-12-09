@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { en } from "../i18n/en";
 import { AccountPill } from "./AccountPill";
+import { Mark } from "./icons";
 import type { Tab } from "../../app/store";
-import "./TitleBar.css";
 
 type Props = {
-  /** Tabs show only once the app may run (07 §2). */
+  /** The pages show only once the app may run (07 §2). */
   tabs: boolean;
   tab: Tab;
   /** No switching while the engine scans, measures or applies (07 §2). */
@@ -14,10 +14,17 @@ type Props = {
   onTab: (tab: Tab) => void;
 };
 
+const TABS: { tab: Tab; label: string; title: string }[] = [
+  { tab: "optimize", label: en.app.navOptimize, title: en.shortcuts.optimize },
+  { tab: "history", label: en.app.navHistory, title: en.shortcuts.history },
+  { tab: "pc", label: en.app.navPc, title: en.shortcuts.pc },
+];
+
 function windowCall(action: () => Promise<void>, what: string) {
   action().catch((error: unknown) => console.error(`window ${what} failed`, error));
 }
 
+/** 07b §10.1: the brand, one glass capsule for the pages, the account and the window buttons. */
 export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
   const [maximized, setMaximized] = useState(false);
 
@@ -41,17 +48,16 @@ export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
   return (
     <header className="bar" data-tauri-drag-region>
       <div className="brand" data-tauri-drag-region>
-        <span className="mark" aria-hidden="true" />
-        {en.app.name}
+        <Mark />
+        {en.app.shortName}
       </div>
       {tabs && (
-        <nav className="tabs" aria-label="Main">
-          <button className="tab" aria-current={tab === "optimize" ? "page" : undefined} disabled={disabled} title={en.shortcuts.optimize} onClick={() => onTab("optimize")}>
-            {en.app.navOptimize}
-          </button>
-          <button className="tab" aria-current={tab === "history" ? "page" : undefined} disabled={disabled} title={en.shortcuts.history} onClick={() => onTab("history")}>
-            {en.app.navHistory}
-          </button>
+        <nav className="nav glass" aria-label="Main">
+          {TABS.map((item) => (
+            <button key={item.tab} aria-current={tab === item.tab ? "page" : undefined} disabled={disabled} title={item.title} onClick={() => onTab(item.tab)}>
+              {item.label}
+            </button>
+          ))}
         </nav>
       )}
       <div className="bar-r" data-tauri-drag-region>

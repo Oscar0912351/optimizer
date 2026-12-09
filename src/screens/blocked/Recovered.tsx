@@ -1,6 +1,7 @@
 import type { RunSummary_Serialize } from "../../shared/bindings";
 import { planName, shortDate } from "../../shared/format";
 import { en } from "../../shared/i18n/en";
+import { Arrow } from "../../shared/ui/icons";
 import { useFlow } from "../../app/store";
 import { Block } from "./Block";
 
@@ -11,28 +12,21 @@ export function Recovered({ runs }: { runs: RunSummary_Serialize[] }) {
   const run = runs[0];
   return (
     <Block
-      eyebrow={en.recovered.eyebrow}
       title={en.recovered.title}
       body={en.recovered.body}
       actions={
         <>
-          {run && (
-            <button className="btn btn-1" onClick={() => void showRecoveredReport()}>
-              {en.recovered.viewReport}
-            </button>
-          )}
-          <button className={run ? "link" : "btn btn-1"} onClick={() => void backToStart()}>
+          <button className="btn glass md" onClick={() => void backToStart()}>
             {en.common.continue}
           </button>
+          {run && (
+            <button className="cta sm" onClick={() => void showRecoveredReport()}>
+              {en.recovered.viewReport} <Arrow />
+            </button>
+          )}
         </>
       }
-      base={
-        run && (
-          <span className="num">
-            {planName(run.plan)} · {shortDate(run.started_at)} · {en.idle.applied(run.applied)}
-          </span>
-        )
-      }
+      base={run && `${planName(run.plan)} · ${shortDate(run.started_at)} · ${en.idle.applied(run.applied)}`}
     />
   );
 }

@@ -1,20 +1,22 @@
-/* Design tokens from plan 07 §3 and design/reference.html (direction A). */
+/* Design tokens from plan 07b §10 and design/reference.html (Glass + Dial). */
 :root {
-  --bg: #f4f3ef;
-  --surface: #ffffff;
-  --surface-2: #ecebe6;
-  --ink-1: #111214;
-  --ink-2: #4a4c52;
-  --ink-3: #66686e;
-  --ink-4: rgba(17, 18, 20, 0.3);
-  --line: rgba(17, 18, 20, 0.1);
-  --line-strong: rgba(17, 18, 20, 0.22);
-  --scrim: rgba(17, 18, 20, 0.3);
-  --cta-bg: #111214;
-  --cta-fg: #ffffff;
-  --ok: #1d6b43;
-  --warn: #8a5300;
-  --danger: #a3271f;
+  --bg: #08080a;
+  --text: #f5f5f6;
+  --dim: rgba(255, 255, 255, 0.6);
+  --faint: rgba(255, 255, 255, 0.46);
+  --line: rgba(255, 255, 255, 0.07);
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill-strong: rgba(255, 255, 255, 0.14);
+
+  /* Orange is the plan and the next step. Red and green only carry meaning. */
+  --ember: #ff6a2b;
+  --red: #ff3d55;
+  --red-text: #ff8c9a;
+  --ok: #42d98a;
+  --hot: #ffffff;
+  --wait: rgba(255, 255, 255, 0.5);
+  --off: rgba(255, 255, 255, 0.13);
+  --on-ember: #1d0b03;
 
   --ff-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --ff-display: "Inter Tight Variable", "Inter Variable", "Segoe UI Variable Display", sans-serif;
@@ -23,4 +25,9 @@
   --e-out: cubic-bezier(0.16, 1, 0.3, 1);
   --d-fast: 140ms;
   --d-base: 220ms;
+  --d-move: 420ms;
+
+  --r-sheet: 28px;
+  --r-row: 16px;
+  --r-pill: 999px;
 }

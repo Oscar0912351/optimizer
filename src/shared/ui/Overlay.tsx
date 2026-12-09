@@ -1,18 +1,10 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { en } from "../i18n/en";
 import { useFlow } from "../../app/store";
-
-function CloseIcon() {
-  return (
-    <svg viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M1 1l10 10M11 1L1 11" />
-    </svg>
-  );
-}
+import { Check } from "./icons";
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex=\"-1\"])";
 
-/** Tab and Shift+Tab stay inside an open drawer or dialog (07 §6). */
+/** Tab and Shift+Tab stay inside an open dialog (07 §6). */
 function useFocusTrap(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -40,27 +32,7 @@ function useFocusTrap(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
-/** A drawer from the right over a scrim (07 §4). Esc and the scrim close it. */
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLElement>(null);
-  useFocusTrap(box);
-  return (
-    <>
-      <div className="scrim" onClick={onClose} />
-      <aside ref={box} className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-t">
-        <div className="drawer-h">
-          <h2 id="drawer-t">{title}</h2>
-          <button className="close" aria-label={en.common.closePanel} autoFocus onClick={onClose}>
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="drawer-b">{children}</div>
-      </aside>
-    </>
-  );
-}
-
-/** A centred dialog over a scrim. Only dialogs without a running task close on the scrim. */
+/** A centred glass dialog over a blurred scrim. Only dialogs without a running task close on the scrim. */
 export function Modal({
   title,
   children,
@@ -79,7 +51,7 @@ export function Modal({
   return (
     <>
       <div className="scrim" onClick={onClose} />
-      <div ref={box} className={`dialog${wide ? " wide" : ""}`} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby="dialog-t">
+      <div ref={box} className={`dialog glass solid${wide ? " wide" : ""}`} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby="dialog-t">
         <h2 id="dialog-t">{title}</h2>
         {children}
       </div>
@@ -94,7 +66,8 @@ function ToastItem({ id, text, action }: { id: number; text: string; action?: { 
     return () => window.clearTimeout(timer);
   }, [id, action, dismiss]);
   return (
-    <div className="toast" role="status">
+    <div className="toast glass solid" role="status">
+      <Check />
       <span>{text}</span>
       {action && (
         <button
@@ -110,7 +83,7 @@ function ToastItem({ id, text, action }: { id: number; text: string; action?: { 
   );
 }
 
-/** At most two, bottom right (07 §6). Hidden while measuring, so the screen stays still. */
+/** At most two, bottom centre (07 §6). Hidden while measuring, so the screen stays still. */
 export function Toasts() {
   const toasts = useFlow((s) => s.toasts);
   const screen = useFlow((s) => s.screen.name);

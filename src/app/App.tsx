@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { commands, events } from "../shared/bindings";
 import { en } from "../shared/i18n/en";
+import { Dial } from "../shared/ui/Dial";
 import { Modal, Toasts } from "../shared/ui/Overlay";
 import { TitleBar } from "../shared/ui/TitleBar";
 import { Applying } from "../screens/applying/Applying";
@@ -10,14 +11,16 @@ import { Recovered } from "../screens/blocked/Recovered";
 import { History } from "../screens/history/History";
 import { ConfirmUndo, UndoFailed, Undoing, UndoResult } from "../screens/history/UndoOverlays";
 import { Idle } from "../screens/idle/Idle";
-import { ConfirmAllIn, ProfileDrawer, TweakDrawer } from "../screens/plans/PlanOverlays";
+import { ThisPc } from "../screens/pc/ThisPc";
+import { ConfirmAllIn } from "../screens/plans/ConfirmAllIn";
 import { Plans } from "../screens/plans/Plans";
 import { Report } from "../screens/report/Report";
 import { After } from "../screens/scanning/After";
 import { Measuring } from "../screens/scanning/Measuring";
 import { Scanning } from "../screens/scanning/Scanning";
 import { Waiting } from "../screens/waiting/Waiting";
-import { useFlow, type Screen } from "./store";
+import { dialOf } from "./dial";
+import { useFlow, type Screen, type Tab } from "./store";
 import "./app.css";
 
 function listenAll(listeners: Promise<() => void>[]) {
@@ -35,15 +38,40 @@ function listenAll(listeners: Promise<() => void>[]) {
   };
 }
 
-/** While the engine works, the tabs stay where they are (07 §2, §6). */
+/** While the engine works, the pages stay where they are (07 §2, §6). */
 const BUSY: Screen["name"][] = ["booting", "blocked", "scanning", "measuring", "applying", "after"];
+/** 07 §4: nothing but the countdown changes while a measurement runs. */
+const STILL: Screen["name"][] = ["measuring", "after"];
+const KEYS: Record<string, Tab> = { "1": "optimize", "2": "history", "3": "pc" };
+/** A little longer than `--d-move`, so the glide always finishes. */
+const MOVE_MS = 460;
+
+const scanThisPc = () => void useFlow.getState().scanThisPc();
 
 export function App() {
   const screen = useFlow((s) => s.screen);
   const tab = useFlow((s) => s.tab);
+  const history = useFlow((s) => s.history);
+  const lastScan = useFlow((s) => s.lastScan);
   const closeRequested = useFlow((s) => s.closeRequested);
   const openTab = useFlow((s) => s.openTab);
   const busy = BUSY.includes(screen.name);
+  const still = STILL.includes(screen.name);
+  const page: Tab = busy ? "optimize" : tab;
+  const dial = useMemo(() => dialOf({ screen, page, history, lastScan }, scanThisPc), [screen, page, history, lastScan]);
+
+  // The dial glides when it changes place, but follows a window resize at once.
+  const [layout, setLayout] = useState(dial.layout);
+  const [moving, setMoving] = useState(false);
+  if (layout !== dial.layout) {
+    setLayout(dial.layout);
+    setMoving(!still);
+  }
+  useEffect(() => {
+    if (!moving) return;
+    const timer = window.setTimeout(() => setMoving(false), MOVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [moving, layout]);
 
   useEffect(() => {
     const flow = useFlow.getState();
@@ -62,7 +90,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    // 07 §6: Ctrl+1 / Ctrl+2 switch tabs, Esc closes what may close.
+    // 07 §6: Ctrl+1, 2 and 3 switch pages, Esc closes what may close.
     const onKey = (event: KeyboardEvent) => {
       const flow = useFlow.getState();
       if (event.key === "Escape" && flow.overlay && flow.overlay.name !== "undoing") {
@@ -70,19 +98,27 @@ export function App() {
         flow.setOverlay(null);
         return;
       }
-      if (!event.ctrlKey || (event.key !== "1" && event.key !== "2")) return;
+      const target = event.ctrlKey ? KEYS[event.key] : undefined;
+      if (!target) return;
       if (BUSY.includes(flow.screen.name) || flow.overlay?.name === "undoing") return;
       event.preventDefault();
-      void flow.openTab(event.key === "1" ? "optimize" : "history");
+      void flow.openTab(target);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   return (
-    <div className="win">
-      <TitleBar tabs={screen.name !== "booting" && screen.name !== "blocked"} tab={tab} disabled={busy} onTab={(t) => void openTab(t)} />
-      {tab === "history" && !busy ? <History /> : <ScreenView screen={screen} />}
+    <div className="win" data-still={still || undefined}>
+      <TitleBar tabs={screen.name !== "booting" && screen.name !== "blocked"} tab={page} disabled={busy} onTab={(t) => void openTab(t)} />
+      <div className="stage" data-layout={dial.layout} data-tone={dial.tone} data-moving={moving || undefined}>
+        <div className="amb" aria-hidden="true">
+          <i className="g1" />
+          <i className="g2" />
+        </div>
+        <Dial model={dial} />
+        {page === "history" ? <History /> : page === "pc" ? <ThisPc scan={lastScan} /> : <ScreenView screen={screen} />}
+      </div>
       <OverlayView />
       <Toasts />
       {closeRequested && <CloseDialog />}
@@ -93,7 +129,7 @@ export function App() {
 function ScreenView({ screen }: { screen: Screen }) {
   switch (screen.name) {
     case "booting":
-      return <main className="screen" aria-busy="true" />;
+      return <main aria-busy="true" />;
     case "blocked":
       return <Blocked startup={screen.startup} />;
     case "recovered":
@@ -101,11 +137,11 @@ function ScreenView({ screen }: { screen: Screen }) {
     case "waiting":
       return <Waiting screen={screen} />;
     case "idle":
-      return <Idle os={screen.os} last={screen.last} />;
+      return <Idle last={screen.last} />;
     case "scanning":
       return <Scanning progress={screen.progress} />;
     case "measuring":
-      return <Measuring scan={screen.scan} progress={screen.progress} />;
+      return <Measuring />;
     case "plan_ready":
       return <Plans screen={screen} />;
     case "applying":
@@ -113,7 +149,7 @@ function ScreenView({ screen }: { screen: Screen }) {
     case "after":
       return <After screen={screen} />;
     case "report":
-      return <Report report={screen.report} view={screen.view} context="run" />;
+      return <Report report={screen.report} context="run" />;
     case "failed":
       return <Failed error={screen.error} />;
   }
@@ -123,15 +159,10 @@ function OverlayView() {
   const overlay = useFlow((s) => s.overlay);
   const screen = useFlow((s) => s.screen);
   const setOverlay = useFlow((s) => s.setOverlay);
-  const close = () => setOverlay(null);
   if (!overlay) return null;
   switch (overlay.name) {
-    case "profile":
-      return screen.name === "plan_ready" ? <ProfileDrawer profile={screen.scan.profile} onClose={close} /> : null;
-    case "tweak":
-      return screen.name === "plan_ready" ? <TweakDrawer plans={screen.plans} profile={screen.scan.profile} tweak={overlay.tweak} plan={overlay.plan} onClose={close} /> : null;
     case "confirm_all_in":
-      return screen.name === "plan_ready" ? <ConfirmAllIn plans={screen.plans} onClose={close} /> : null;
+      return screen.name === "plan_ready" ? <ConfirmAllIn plans={screen.plans} onClose={() => setOverlay(null)} /> : null;
     case "confirm_undo":
       return <ConfirmUndo overlay={overlay} />;
     case "undoing":
@@ -150,10 +181,10 @@ function CloseDialog() {
     <Modal title={en.closeDuringApply.title} alert>
       <p>{en.closeDuringApply.body}</p>
       <div className="acts">
-        <button className="link" onClick={() => void commands.quit()}>
+        <button className="btn glass md" onClick={() => void commands.quit()}>
           {en.closeDuringApply.close}
         </button>
-        <button className="btn btn-1" autoFocus onClick={() => setCloseRequested(false)}>
+        <button className="cta sm" autoFocus onClick={() => setCloseRequested(false)}>
           {en.closeDuringApply.keep}
         </button>
       </div>

@@ -81,7 +81,7 @@ pub fn run() -> Result<(), AppError> {
         .context("Running the app")
 }
 
-/// 07 §2: 980 × 680 does not fit above the taskbar at 150 % on a 1080p
+/// 07 §2: 1120 × 720 does not fit above the taskbar at 150 % on a 1080p
 /// screen, so the window shrinks to the work area (down to its minimum size)
 /// and is centred in it.
 fn fit_to_work_area(window: &tauri::WebviewWindow) -> Result<(), AppError> {

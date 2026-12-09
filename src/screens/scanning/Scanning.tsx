@@ -1,32 +1,42 @@
-import type { ScanProgress, ScanStep } from "../../shared/bindings";
+import type { ScanProgress } from "../../shared/bindings";
 import { en } from "../../shared/i18n/en";
-import "./Scanning.css";
+import { Check } from "../../shared/ui/icons";
+import { Dot, Sheet, Under } from "../../shared/ui/parts";
+import { SCAN_STEPS } from "../../app/dial";
 
-const STEPS = Object.keys(en.scan.steps) as ScanStep[];
-
-/** 07 §5.3, phase A. `completed` steps of `total` are done. */
+/** 07 §5.3, phase A: one row and one segment on the dial per step. */
 export function Scanning({ progress }: { progress: ScanProgress | null }) {
   const completed = progress?.completed ?? 0;
-  const total = progress?.total ?? STEPS.length;
   return (
-    <main className="screen scan screen-enter">
-      <h1 className="disp">{en.scan.title}</h1>
-      <p className="sub">{en.scan.sub}</p>
-      <div className="track" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed}>
-        <i style={{ width: `${(completed / total) * 100}%` }} />
-      </div>
-      <ul className="steps">
-        {STEPS.map((step, index) => {
-          const state = index < completed ? "done" : index === completed ? "now" : "wait";
-          return (
-            <li key={step} className={state}>
-              {state === "done" ? <span className="tick" /> : state === "now" ? <span className="dot" /> : <span className="ring" />}
-              <span>{en.scan.steps[step]}</span>
-              <span className="v">{state === "now" ? en.scan.reading : ""}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </main>
+    <>
+      <Under>
+        <p className="hint">{en.scan.sub}</p>
+      </Under>
+      <Sheet title={en.scan.title} sub={en.scan.what} busy>
+        <ul className="list">
+          {SCAN_STEPS.map((step, index) => {
+            const state = index < completed ? "done" : index === completed ? "now" : "wait";
+            return (
+              <li key={step} className={`row one${state === "wait" ? " q" : ""}`}>
+                <Dot color={state === "done" ? "ember" : state === "now" ? "hot" : "dim"} />
+                <span className="t">{en.scan.steps[step]}</span>
+                {state === "done" && (
+                  <span className="end st ok">
+                    <Check />
+                    <span className="sr">{en.scan.stepRead}</span>
+                  </span>
+                )}
+                {state === "now" && (
+                  <span className="end st now">
+                    <i className="spin" aria-hidden="true" />
+                    {en.scan.reading}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Sheet>
+    </>
   );
 }
