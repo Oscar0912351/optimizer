@@ -16,7 +16,7 @@ use crate::profile::{
 };
 use crate::sys::registry::{self, RegValue};
 use crate::sys::wmi::Wmi;
-use crate::sys::{packages, tasks};
+use crate::sys::{packages, power, tasks};
 
 /// Reads what an operation's place holds now, expanded per instance.
 pub trait OpReader {
@@ -213,13 +213,17 @@ impl OpReader for SystemReader<'_> {
             Operation::PowerMode { source, .. } => {
                 Ok(one(Target::PowerMode { source: *source }, overlay()?, None))
             }
-            Operation::PowerScheme { .. } => {
+            Operation::PowerScheme { scheme, base } => {
                 let active = crate::profile::active_scheme()?;
-                Ok(one(
-                    Target::ActivePowerScheme,
-                    OpValue::Guid(active.guid),
-                    None,
-                ))
+                let changed = active.guid.eq_ignore_ascii_case(scheme)
+                    && !power::deviations(&power::parse(scheme)?, &power::parse(base.guid())?)?
+                        .is_empty();
+                let current = if changed {
+                    OpValue::ChangedScheme(active.guid)
+                } else {
+                    OpValue::Guid(active.guid)
+                };
+                Ok(one(Target::ActivePowerScheme, current, None))
             }
             Operation::DeviceSetting { class, keyword, .. } => {
                 let adapters = self

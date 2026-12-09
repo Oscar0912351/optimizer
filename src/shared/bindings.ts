@@ -871,7 +871,10 @@ export type OpValue = { kind: "absent" } | { kind: "dword"; value: number } | { 
  */
 { kind: "text"; value: string } | 
 /**  A lower-case GUID without braces. */
-{ kind: "guid"; value: string } | { kind: "bool"; value: boolean } | 
+{ kind: "guid"; value: string } | 
+/**  Our power plan is active, but a processor or PCI Express setting in
+ it no longer has Windows' own value for the base plan (03 §4.1). */
+{ kind: "changed_scheme"; value: string } | { kind: "bool"; value: boolean } | 
 /**  An installed package by its full name. */
 { kind: "package"; value: string };
 

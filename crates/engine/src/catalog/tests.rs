@@ -351,3 +351,22 @@ fn a_tweak_needs_an_operation() {
     bad.ops = String::new();
     assert_eq!(check(&[bad]), vec![Rule::NoOperations]);
 }
+
+#[test]
+fn our_power_plan_counts_only_with_windows_own_values() {
+    let catalog = Catalog::embedded().unwrap();
+    let op = &catalog.get("power.plan.performance").unwrap().ops[0];
+    let Operation::PowerScheme { scheme, .. } = op else {
+        panic!("power.plan.performance is not a power plan");
+    };
+    let read = |current| OpRead {
+        target: Target::ActivePowerScheme,
+        current,
+        default: None,
+    };
+    assert!(op.matches(&read(OpValue::Guid(scheme.clone()))));
+    assert!(!op.matches(&read(OpValue::ChangedScheme(scheme.clone()))));
+    assert!(!op.matches(&read(OpValue::Guid(
+        "381b4222-f694-41f0-9685-ff5bb260df2e".into()
+    ))));
+}

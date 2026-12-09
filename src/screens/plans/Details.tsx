@@ -15,9 +15,10 @@ export function Details({ item, profile }: { item: PlanItem_Serialize; profile: 
   const schemes = known(profile.power.schemes) ?? [];
   const shown = (change: Change_Serialize, value: OpValue) => {
     if (change.target.type === "power_mode" && value.kind === "guid") return d.powerModes[value.value.toLowerCase()] ?? opValue(change.target, value);
-    if (change.target.type !== "active_power_scheme" || value.kind !== "guid") return opValue(change.target, value);
+    if (change.target.type !== "active_power_scheme" || (value.kind !== "guid" && value.kind !== "changed_scheme")) return opValue(change.target, value);
     const scheme = schemes.find((s) => s.guid === value.value);
-    return (scheme && known(scheme.name)) ?? d.newPlan;
+    const name = (scheme && known(scheme.name)) ?? d.newPlan;
+    return value.kind === "changed_scheme" ? `${name} (${d.changedSince})` : name;
   };
   const costs = info?.costs ?? item.costs;
   const reboot = info?.reboot ?? item.reboot;

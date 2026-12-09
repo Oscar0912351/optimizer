@@ -454,8 +454,22 @@ impl OpSystem for SystemOps<'_> {
             }
             Operation::PowerScheme { scheme, base } => {
                 let ours = guid(scheme)?;
+                let base = guid(base.guid())?;
                 if !power::exists(&ours) {
-                    power::duplicate(&guid(base.guid())?, &ours, SCHEME_NAME).map_err(failure)?;
+                    power::duplicate(&base, &ours, SCHEME_NAME).map_err(failure)?;
+                }
+                // 03 §4.1: the copy brings along whatever another program
+                // left in the base plan; Windows' own values replace it.
+                let deviations = power::deviations(&ours, &base).map_err(failure)?;
+                if !deviations.is_empty() {
+                    log::info!(
+                        "apply: {} settings in our power plan set to Windows' own values",
+                        deviations.len()
+                    );
+                }
+                for d in &deviations {
+                    log::debug!("apply: {:?} {:?} -> {:?}", d.setting, d.now, d.windows);
+                    power::set_value(&ours, &d.subgroup, &d.setting, d.windows).map_err(failure)?;
                 }
                 power::set_active(&ours).map_err(failure)
             }

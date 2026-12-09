@@ -143,7 +143,9 @@ pub enum Operation {
         source: PowerSourceKind,
         mode: PowerModeKind,
     },
-    /// Our own power plan, copied from `base`, made active (03 §4.1).
+    /// Our own power plan, copied from `base`, made active. Every processor
+    /// and PCI Express setting in it has Windows' own value for `base`, not
+    /// what the copy brought along (03 §4.1).
     PowerScheme {
         scheme: String,
         base: BaseScheme,
@@ -208,6 +210,9 @@ pub enum OpValue {
     Text(String),
     /// A lower-case GUID without braces.
     Guid(String),
+    /// Our power plan is active, but a processor or PCI Express setting in
+    /// it no longer has Windows' own value for the base plan (03 §4.1).
+    ChangedScheme(String),
     Bool(bool),
     /// An installed package by its full name.
     Package(String),
