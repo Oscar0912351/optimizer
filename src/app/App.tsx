@@ -57,14 +57,13 @@ export function App() {
   const openTab = useFlow((s) => s.openTab);
   const account = useFlow((s) => s.account);
   const accountOpen = useFlow((s) => s.accountOpen);
-  const version = useFlow((s) => s.version);
   const measure = useFlow((s) => s.prefs.measure);
   const busy = BUSY.includes(screen.name);
   const still = STILL.includes(screen.name);
   const page: Page = busy ? "optimize" : accountOpen ? "account" : tab;
   const dial = useMemo(
-    () => dialOf({ screen, page, history, lastScan, account, version, measure }, scanThisPc),
-    [screen, page, history, lastScan, account, version, measure],
+    () => dialOf({ screen, page, history, lastScan, account, measure }, scanThisPc),
+    [screen, page, history, lastScan, account, measure],
   );
 
   // The dial glides when it changes place, but follows a window resize at once.

@@ -1,4 +1,4 @@
-import { Arrow, Check, Mark, Stop } from "./icons";
+import { Arrow, Mark, Stop } from "./icons";
 
 /** What one segment of the ring says (07b §10.1). */
 export type Seg = "ember" | "red" | "ok" | "hot" | "wait" | "dim";
@@ -9,11 +9,11 @@ export type DialCenter =
   | { kind: "count"; label?: string; value: string; unit?: string; long?: boolean }
   /** The dial is the button (start screen). */
   | { kind: "action"; title: string; meta: string; run: () => void }
-  | { kind: "message"; icon?: "stop" | "mark" | "spin" | "ok"; title: string; meta?: string };
+  | { kind: "message"; icon?: "stop" | "mark"; title: string; meta?: string };
 
 export interface DialModel {
-  /** In the middle, to the left of the sheet, or smaller above a blocking message. */
-  layout: "center" | "side" | "alert";
+  /** In the middle, to the left of the sheet, smaller above a blocking message, or faded out (B54). */
+  layout: "center" | "side" | "alert" | "off";
   tone: "ember" | "quiet" | "dark" | "red" | "ok";
   /** One closed ring, or one segment per thing counted. */
   full?: "ember" | "red" | "ok";
@@ -100,7 +100,7 @@ function Center({ center }: { center: DialCenter }) {
         <div className="dc">
           {center.icon && (
             <span className="ic">
-              {center.icon === "stop" ? <Stop /> : center.icon === "spin" ? <i className="spin big" /> : center.icon === "ok" ? <Check size={30} /> : <Mark size={30} />}
+              {center.icon === "stop" ? <Stop /> : <Mark size={30} />}
             </span>
           )}
           <div className="go">{center.title}</div>
@@ -112,11 +112,13 @@ function Center({ center }: { center: DialCenter }) {
 
 /**
  * The one instrument of the app (07b §10.1). It is rendered once and stays
- * mounted, so it glides between the middle and the left when the layout changes.
+ * mounted, so it glides between the middle and the left when the layout changes,
+ * and fades out on the pages that stand without it.
  */
 export function Dial({ model }: { model: DialModel }) {
+  const off = model.layout === "off";
   return (
-    <div className="dial" role="group" aria-label={model.label}>
+    <div className="dial" role={off ? undefined : "group"} aria-label={off ? undefined : model.label} aria-hidden={off || undefined} inert={off}>
       <Ring model={model} />
       <div className="disc" />
       <Center center={model.center} />

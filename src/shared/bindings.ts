@@ -171,8 +171,12 @@ export type AccountStatus_Deserialize = { state: "guest" } |
  *  not open it, so the UI offers `Copy sign-in link`.
  */
 { state: "signing_in"; browser_opened: boolean } | 
-/**  `offline`: Central could not be reached at start; the stored name is shown. */
-{ state: "signed_in"; handle: string; display_name?: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
+/**
+ *  `offline`: Central could not be reached at start; the stored name is shown.
+ *  `avatar` is the account's picture as a `data:` URL (B53); without one
+ *  the UI draws Central's initials.
+ */
+{ state: "signed_in"; handle: string; display_name?: string | null; avatar?: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
 
 /**  What the UI may know about the account (08 §3.5). Never a token. */
 export type AccountStatus_Serialize = { state: "guest" } | 
@@ -181,8 +185,12 @@ export type AccountStatus_Serialize = { state: "guest" } |
  *  not open it, so the UI offers `Copy sign-in link`.
  */
 { state: "signing_in"; browser_opened: boolean } | 
-/**  `offline`: Central could not be reached at start; the stored name is shown. */
-{ state: "signed_in"; handle: string; display_name: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
+/**
+ *  `offline`: Central could not be reached at start; the stored name is shown.
+ *  `avatar` is the account's picture as a `data:` URL (B53); without one
+ *  the UI draws Central's initials.
+ */
+{ state: "signed_in"; handle: string; display_name: string | null; avatar: string | null; offline: boolean } | { state: "unavailable"; reason: UnavailableReason };
 
 export type AntivirusProduct = {
 	name: string,

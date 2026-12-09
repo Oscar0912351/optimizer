@@ -1,6 +1,7 @@
 import type { PlanKind } from "../../shared/bindings";
 import { en, tweakTitle } from "../../shared/i18n/en";
-import { ErrorFlag, Group, Loading, Segmented, Sheet, Switch, Under } from "../../shared/ui/parts";
+import { Avatar, NoAvatar } from "../../shared/ui/Avatar";
+import { ErrorFlag, Group, Loading, Segmented, Sheet, Switch } from "../../shared/ui/parts";
 import { useFlow } from "../../app/store";
 
 const t = en.settings;
@@ -26,7 +27,8 @@ function AccountRows() {
   switch (account.state) {
     case "guest":
       return (
-        <div className="row">
+        <div className="row me">
+          <NoAvatar size="md" />
           <span className="t">{t.guest}</span>
           <span className="b">{t.guestBody}</span>
           <button className="mini end" onClick={openAccount}>
@@ -36,7 +38,8 @@ function AccountRows() {
       );
     case "signing_in":
       return (
-        <div className="row">
+        <div className="row me">
+          <NoAvatar size="md" busy />
           <span className="t" role="status">
             {en.account.signingIn}
           </span>
@@ -49,7 +52,8 @@ function AccountRows() {
     case "signed_in":
       return (
         <>
-          <div className="row">
+          <div className="row me">
+            <Avatar account={account} size="md" />
             <span className="t">{account.display_name || `@${account.handle}`}</span>
             <span className="b">
               {account.display_name ? `@${account.handle} · ` : ""}
@@ -70,7 +74,8 @@ function AccountRows() {
       );
     case "unavailable":
       return (
-        <div className="row q">
+        <div className="row me q">
+          <NoAvatar size="md" />
           <span className="t">{en.account.unavailable}</span>
           <span className="b">{en.account.unavailableHint}</span>
         </div>
@@ -123,8 +128,9 @@ function Deselected() {
 }
 
 /**
- * Plan 11 §3 (B48): the few choices the app remembers. Only what works today
- * is here; every row acts at once and is saved on this PC.
+ * Plan 11 §3 (B48, B54): the few choices the app remembers, on one sheet
+ * without the dial. Only what works today is here; every row acts at once and
+ * is saved on this PC.
  */
 export function Settings() {
   const prefs = useFlow((s) => s.prefs);
@@ -134,55 +140,58 @@ export function Settings() {
   const openExternal = useFlow((s) => s.openExternal);
 
   return (
-    <>
-      <Under>
-        <p className="hint">{t.under}</p>
-        <p className="last">
-          <button className="link" onClick={() => void openExternal({ target: "terms" })}>
-            {t.terms}
-          </button>
-          <button className="link" onClick={() => void openExternal({ target: "privacy" })}>
-            {t.privacy}
-          </button>
-          <button className="link" onClick={() => void openExternal({ target: "repository" })}>
-            {t.source}
-          </button>
-        </p>
-      </Under>
-      <Sheet title={t.title} sub={t.sub}>
-        <div className="list plain">
-          <Group title={t.account} />
-          <AccountRows />
+    <Sheet title={t.title} sub={t.sub}>
+      <div className="list plain">
+        <Group title={t.account} />
+        <AccountRows />
 
-          <Group title={t.scan} />
-          <div className="row">
-            <span className="t" id="set-measure">
-              {t.measure}
-            </span>
-            <span className="b">{t.measureBody}</span>
-            <Switch on={prefs.measure} labelledBy="set-measure" onChange={(measure) => void setPrefs({ measure })} />
-          </div>
-          <div className="row">
-            <span className="t">{t.firstPlan}</span>
-            <span className="b">{t.firstPlanBody}</span>
-            <div className="end">
-              <Segmented small label={t.firstPlan} value={prefs.first_plan} options={PLANS} onChange={(first_plan) => void setPrefs({ first_plan })} />
-            </div>
-          </div>
-
-          <Deselected />
-
-          <Group title={t.about} />
-          <div className="row one">
-            <span className="t">{t.version}</span>
-            <span className="tag num end">{version ?? en.common.dash}</span>
-          </div>
-          <div className="row one">
-            <span className="t">{t.catalogue}</span>
-            <span className="tag num end">{changes > 0 ? t.changes(changes) : en.common.dash}</span>
+        <Group title={t.scan} />
+        <div className="row">
+          <span className="t" id="set-measure">
+            {t.measure}
+          </span>
+          <span className="b">{t.measureBody}</span>
+          <Switch on={prefs.measure} labelledBy="set-measure" onChange={(measure) => void setPrefs({ measure })} />
+        </div>
+        <div className="row">
+          <span className="t">{t.firstPlan}</span>
+          <span className="b">{t.firstPlanBody}</span>
+          <div className="end">
+            <Segmented small label={t.firstPlan} value={prefs.first_plan} options={PLANS} onChange={(first_plan) => void setPrefs({ first_plan })} />
           </div>
         </div>
-      </Sheet>
-    </>
+
+        <Deselected />
+
+        <Group title={t.about} />
+        <div className="row one">
+          <span className="t">{t.version}</span>
+          <span className="tag num end">{version ?? en.common.dash}</span>
+        </div>
+        <div className="row one">
+          <span className="t">{t.catalogue}</span>
+          <span className="tag num end">{changes > 0 ? t.changes(changes) : en.common.dash}</span>
+        </div>
+        <div className="row">
+          <span className="t">{t.source}</span>
+          <span className="b">{t.sourceBody}</span>
+          <button className="mini end" onClick={() => void openExternal({ target: "repository" })}>
+            {t.open}
+          </button>
+        </div>
+        <div className="row one">
+          <span className="t">{t.terms}</span>
+          <button className="mini end" onClick={() => void openExternal({ target: "terms" })}>
+            {t.open}
+          </button>
+        </div>
+        <div className="row one">
+          <span className="t">{t.privacy}</span>
+          <button className="mini end" onClick={() => void openExternal({ target: "privacy" })}>
+            {t.open}
+          </button>
+        </div>
+      </div>
+    </Sheet>
   );
 }

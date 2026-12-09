@@ -124,27 +124,25 @@ function pcDial(scan: ScanResult_Serialize | null): DialModel {
   };
 }
 
-/** Plan 11 §1: where the sign-in stands. Green once Central has answered. */
-function accountDial(account: AccountStatus_Serialize): DialModel {
-  const t = en.signin;
-  switch (account.state) {
-    case "guest":
-      return { layout: "alert", tone: "ember", full: "ember", center: { kind: "message", icon: "mark", title: t.title, meta: t.meta }, label: t.title };
-    case "signing_in":
-      return { layout: "alert", tone: "quiet", center: { kind: "message", icon: "spin", title: en.account.signingIn, meta: en.account.signingInBody }, label: en.account.signingIn };
-    case "signed_in": {
-      const handle = `@${account.handle}`;
-      const meta = account.offline ? en.account.offline : en.account.signedInWith;
-      return { layout: "alert", tone: "ok", full: "ok", center: { kind: "message", icon: "ok", title: handle, meta }, label: label(handle, meta) };
-    }
-    case "unavailable":
-      return { layout: "alert", tone: "dark", center: { kind: "message", icon: "mark", title: en.account.unavailable }, label: en.account.unavailable };
-  }
+/**
+ * B54: the sign-in screen and Settings stand without the dial. It fades out
+ * and only the glow behind the page keeps a colour: green once Central has answered.
+ */
+function offDial(tone: DialModel["tone"], label: string): DialModel {
+  return { layout: "off", tone, center: { kind: "empty" }, label };
 }
 
-function settingsDial(version: string | null): DialModel {
-  const meta = version ? en.settings.versionOf(version) : undefined;
-  return { layout: "side", tone: "dark", center: { kind: "message", icon: "mark", title: en.app.shortName, meta }, label: label(en.app.name, meta) };
+function accountDial(account: AccountStatus_Serialize): DialModel {
+  switch (account.state) {
+    case "guest":
+      return offDial("ember", en.signin.title);
+    case "signing_in":
+      return offDial("quiet", en.account.signingIn);
+    case "signed_in":
+      return offDial("ok", `@${account.handle}`);
+    case "unavailable":
+      return offDial("dark", en.account.unavailable);
+  }
 }
 
 function screenDial(screen: Screen, scanThisPc: () => void, measure: boolean): DialModel {
@@ -208,7 +206,6 @@ export function dialOf(
     history: HistoryState;
     lastScan: ScanResult_Serialize | null;
     account: AccountStatus_Serialize;
-    version: string | null;
     /** Whether a scan also measures (plan 11 §3); the start screen says how long it takes. */
     measure: boolean;
   },
@@ -217,6 +214,6 @@ export function dialOf(
   if (state.page === "account") return accountDial(state.account);
   if (state.page === "history") return historyDial(state.history);
   if (state.page === "pc") return pcDial(state.lastScan);
-  if (state.page === "settings") return settingsDial(state.version);
+  if (state.page === "settings") return offDial("dark", en.settings.title);
   return screenDial(state.screen, scanThisPc, state.measure);
 }

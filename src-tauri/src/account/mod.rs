@@ -2,6 +2,7 @@
 //! only in Rust, the refresh token sealed with DPAPI. Signing in only gives
 //! identity (B11); nothing in the app depends on it.
 
+mod avatar;
 mod clipboard;
 mod crypto;
 mod http;
@@ -29,9 +30,12 @@ pub enum AccountStatus {
         browser_opened: bool,
     },
     /// `offline`: Central could not be reached at start; the stored name is shown.
+    /// `avatar` is the account's picture as a `data:` URL (B53); without one
+    /// the UI draws Central's initials.
     SignedIn {
         handle: String,
         display_name: Option<String>,
+        avatar: Option<String>,
         offline: bool,
     },
     Unavailable {
@@ -75,6 +79,8 @@ fn lock(account: &Account) -> MutexGuard<'_, Inner> {
 struct UserPayload {
     username: Option<String>,
     name: Option<String>,
+    #[serde(rename = "avatarUrl")]
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -143,7 +149,25 @@ fn signed_in(saved: &store::Saved, offline: bool) -> AccountStatus {
     AccountStatus::SignedIn {
         handle: saved.handle.clone(),
         display_name: saved.display_name.clone(),
+        avatar: saved.avatar.clone(),
         offline,
+    }
+}
+
+/// The picture to keep: the one Central points to now, or the stored one
+/// when Central did not say or the picture could not be read.
+fn picture(user: Option<&UserPayload>, previous: Option<&store::Saved>) -> Option<String> {
+    let stored = || previous.and_then(|p| p.avatar.clone());
+    let Some(user) = user else {
+        return stored();
+    };
+    let url = user.avatar_url.as_deref().filter(|url| !url.is_empty())?;
+    match avatar::fetch(url) {
+        Ok(picture) => Some(picture),
+        Err(e) => {
+            log::info!("account: the picture could not be read ({e})");
+            stored()
+        }
     }
 }
 
@@ -215,12 +239,14 @@ impl Account {
             .as_ref()
             .and_then(|u| u.username.clone())
             .or_else(|| previous.map(|p| p.handle.clone()))?;
+        let avatar = picture(user.as_ref(), previous);
         let saved = store::Saved {
             refresh_token: refresh,
             handle,
             display_name: user
                 .and_then(|u| u.name)
                 .or_else(|| previous.and_then(|p| p.display_name.clone())),
+            avatar,
         };
         if let Err(e) = store::save(&saved) {
             log::warn!("account: the sign-in could not be stored ({e}); signing out on this PC");

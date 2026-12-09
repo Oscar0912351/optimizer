@@ -1125,6 +1125,28 @@ ul {
   grid-column: 3;
 }
 
+/* The account row carries the picture (B53). */
+.list.plain .row.me {
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+}
+
+.list.plain .row.me > .av {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.list.plain .row.me > .t {
+  grid-column: 2;
+}
+
+.list.plain .row.me > .b {
+  grid-column: 2 / 4;
+}
+
+.list.plain .row.me > .end {
+  grid-column: 4;
+}
+
 .list.plain .row.all {
   padding-top: 2px;
 }

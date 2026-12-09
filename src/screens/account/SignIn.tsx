@@ -1,12 +1,39 @@
+import type { ReactNode } from "react";
 import { en } from "../../shared/i18n/en";
-import { Arrow } from "../../shared/ui/icons";
-import { Under } from "../../shared/ui/parts";
+import { Avatar, NoAvatar } from "../../shared/ui/Avatar";
+import { Arrow, Check } from "../../shared/ui/icons";
 import { useFlow } from "../../app/store";
 
+type CardProps = {
+  picture: ReactNode;
+  title: string;
+  sub?: string;
+  hint: string;
+  /** The hint is announced when it changes. */
+  status?: boolean;
+  children: ReactNode;
+};
+
+function Card({ picture, title, sub, hint, status, children }: CardProps) {
+  return (
+    <main className="auth">
+      <section className="auth-card glass" aria-labelledby="auth-title">
+        {picture}
+        <h1 id="auth-title">{title}</h1>
+        {sub && <p className="auth-sub">{sub}</p>}
+        <p className="hint" role={status ? "status" : undefined}>
+          {hint}
+        </p>
+        {children}
+      </section>
+    </main>
+  );
+}
+
 /**
- * Plan 11 §1 (B44): sign in, create an account or go on as guest. Both
- * buttons open OSSI Central in the user's own browser; the app never sees a
- * password (08 §2). The dial shows where the sign-in stands.
+ * Plan 11 §1 (B44, B54): sign in, create an account or go on as guest, on a
+ * card without the dial. Both buttons open OSSI Central in the user's own
+ * browser; the app never sees a password (08 §2).
  */
 export function SignIn() {
   const account = useFlow((s) => s.account);
@@ -20,8 +47,7 @@ export function SignIn() {
   switch (account.state) {
     case "guest":
       return (
-        <Under main>
-          <p className="hint wide">{t.hint}</p>
+        <Card picture={<NoAvatar size="lg" lit />} title={t.title} hint={t.hint}>
           <div className="acts">
             <button className="cta" onClick={() => void signIn(false)}>
               {t.signIn} <Arrow />
@@ -33,14 +59,11 @@ export function SignIn() {
           <button className="link below" onClick={close}>
             {t.guest}
           </button>
-        </Under>
+        </Card>
       );
     case "signing_in":
       return (
-        <Under main>
-          <p className="hint wide" role="status">
-            {account.browser_opened ? t.opened : t.notOpened}
-          </p>
+        <Card picture={<NoAvatar size="lg" busy />} title={en.account.signingIn} hint={account.browser_opened ? t.opened : t.notOpened} status>
           <div className="acts">
             <button className="btn glass lg" onClick={() => void copySignInLink()}>
               {en.account.copyLink}
@@ -49,30 +72,46 @@ export function SignIn() {
               {en.account.cancel}
             </button>
           </div>
-        </Under>
+        </Card>
       );
-    case "signed_in":
+    case "signed_in": {
+      const how = account.offline ? en.account.offline : en.account.signedInWith;
+      const picture = (
+        <span className="auth-pic">
+          <Avatar account={account} size="lg" />
+          <span className="auth-ok">
+            <Check size={13} />
+          </span>
+        </span>
+      );
       return (
-        <Under main>
-          <p className="hint wide" role="status">
-            {t.signedInHint(account.display_name || `@${account.handle}`)}
-          </p>
-          <button className="cta" onClick={close}>
-            {en.common.continue} <Arrow />
-          </button>
+        <Card
+          picture={picture}
+          title={account.display_name || `@${account.handle}`}
+          sub={account.display_name ? `@${account.handle} · ${how}` : how}
+          hint={t.signedInHint}
+          status
+        >
+          <div className="acts">
+            <button className="cta" onClick={close}>
+              {en.common.continue} <Arrow />
+            </button>
+          </div>
           <button className="link below" onClick={() => void signOut()}>
             {en.account.signOut}
           </button>
-        </Under>
+        </Card>
       );
+    }
     case "unavailable":
       return (
-        <Under main>
-          <p className="hint wide">{en.account.unavailableHint}</p>
-          <button className="btn glass lg" onClick={close}>
-            {t.guest}
-          </button>
-        </Under>
+        <Card picture={<NoAvatar size="lg" />} title={en.account.unavailable} hint={en.account.unavailableHint}>
+          <div className="acts">
+            <button className="btn glass lg" onClick={close}>
+              {t.guest}
+            </button>
+          </div>
+        </Card>
       );
   }
 }

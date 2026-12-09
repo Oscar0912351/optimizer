@@ -1,5 +1,5 @@
 //! `%LOCALAPPDATA%\dk.ossidev.optimizer\account.dat`: the refresh token,
-//! handle and display name, sealed with DPAPI for this Windows user and
+//! handle, display name and picture (B53), sealed with DPAPI for this Windows user and
 //! written atomically (08 §3.4, 01 §4).
 
 use std::path::PathBuf;
@@ -13,6 +13,9 @@ pub struct Saved {
     pub refresh_token: String,
     pub handle: String,
     pub display_name: Option<String>,
+    /// A `data:` URL. Files from before B53 have none.
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 fn path() -> Result<PathBuf, String> {
@@ -57,5 +60,21 @@ pub fn delete() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => log::warn!("account: account.dat could not be deleted: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use super::Saved;
+
+    #[test]
+    fn a_file_from_before_the_picture_still_opens() {
+        let saved: Saved =
+            serde_json::from_str(r#"{"refresh_token":"r","handle":"oscar","display_name":null}"#)
+                .unwrap();
+        assert_eq!(saved.handle, "oscar");
+        assert_eq!(saved.avatar, None);
     }
 }

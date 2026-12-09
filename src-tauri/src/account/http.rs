@@ -1,17 +1,21 @@
-//! HTTPS to Central through WinHTTP: Windows' own TLS and proxy settings, a
-//! 10 second timeout and `User-Agent: OSSI-Optimizer/{version} (Windows)`
-//! (08 §8). Only `ossidev.dk` is ever contacted.
+//! HTTPS through WinHTTP: Windows' own TLS and proxy settings, a 10 second
+//! timeout and `User-Agent: OSSI-Optimizer/{version} (Windows)` (08 §8).
+//! Only Central at `ossidev.dk` is contacted, and the account's picture on
+//! the identity CDN Central took it from (`avatar.rs`, B53).
 
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
-    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
+    WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
+    WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_REDIRECTS,
+    WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_DISABLE_FEATURE,
     WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 pub const HOST: &str = "ossidev.dk";
 const TIMEOUT_MS: i32 = 10_000;
+/// Central's answers are small JSON.
+const JSON_LIMIT: usize = 1 << 20;
 
 pub struct Response {
     pub status: u32,
@@ -38,6 +42,18 @@ fn opened(handle: *mut core::ffi::c_void, what: &str) -> Result<Handle, String> 
     }
 }
 
+struct Request<'a> {
+    host: &'a str,
+    method: &'a str,
+    path: &'a str,
+    accept: &'a str,
+    bearer: Option<&'a str>,
+    json: Option<&'a str>,
+    /// A larger answer is an error, never cut short.
+    limit: usize,
+    redirects: bool,
+}
+
 /// One request to `https://ossidev.dk{path}`. The body, if any, is JSON.
 pub fn request(
     method: &str,
@@ -45,6 +61,34 @@ pub fn request(
     bearer: Option<&str>,
     json: Option<&str>,
 ) -> Result<Response, String> {
+    send(&Request {
+        host: HOST,
+        method,
+        path,
+        accept: "application/json",
+        bearer,
+        json,
+        limit: JSON_LIMIT,
+        redirects: true,
+    })
+}
+
+/// A GET to another host. Redirects are not followed, so the answer comes
+/// from `host` itself.
+pub fn get(host: &str, path: &str, accept: &str, limit: usize) -> Result<Response, String> {
+    send(&Request {
+        host,
+        method: "GET",
+        path,
+        accept,
+        bearer: None,
+        json: None,
+        limit,
+        redirects: false,
+    })
+}
+
+fn send(req: &Request<'_>) -> Result<Response, String> {
     let agent = HSTRING::from(format!(
         "OSSI-Optimizer/{} (Windows)",
         env!("CARGO_PKG_VERSION")
@@ -65,14 +109,14 @@ pub fn request(
         WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS)
             .map_err(|e| format!("WinHttpSetTimeouts: {e}"))?;
         let connection = opened(
-            WinHttpConnect(session.0, &HSTRING::from(HOST), 443, 0),
+            WinHttpConnect(session.0, &HSTRING::from(req.host), 443, 0),
             "WinHttpConnect",
         )?;
         let request = opened(
             WinHttpOpenRequest(
                 connection.0,
-                &HSTRING::from(method),
-                &HSTRING::from(path),
+                &HSTRING::from(req.method),
+                &HSTRING::from(req.path),
                 PCWSTR::null(),
                 PCWSTR::null(),
                 std::ptr::null(),
@@ -80,15 +124,23 @@ pub fn request(
             ),
             "WinHttpOpenRequest",
         )?;
-        let mut headers = String::from("Accept: application/json\r\n");
-        if json.is_some() {
+        if !req.redirects {
+            WinHttpSetOption(
+                Some(request.0.cast_const()),
+                WINHTTP_OPTION_DISABLE_FEATURE,
+                Some(&WINHTTP_DISABLE_REDIRECTS.to_ne_bytes()),
+            )
+            .map_err(|e| format!("WinHttpSetOption: {e}"))?;
+        }
+        let mut headers = format!("Accept: {}\r\n", req.accept);
+        if req.json.is_some() {
             headers.push_str("Content-Type: application/json\r\n");
         }
-        if let Some(token) = bearer {
+        if let Some(token) = req.bearer {
             headers.push_str(&format!("Authorization: Bearer {token}\r\n"));
         }
         let headers: Vec<u16> = headers.encode_utf16().collect();
-        let body = json.unwrap_or("").as_bytes();
+        let body = req.json.unwrap_or("").as_bytes();
         WinHttpSendRequest(
             request.0,
             Some(&headers),
@@ -122,10 +174,14 @@ pub fn request(
                 &mut read,
             )
             .map_err(|e| format!("WinHttpReadData: {e}"))?;
-            if read == 0 || out.len() > 1 << 20 {
+            let read = read as usize;
+            if read == 0 {
                 break;
             }
-            out.extend_from_slice(&chunk[..read as usize]);
+            if out.len() + read > req.limit {
+                return Err(format!("the answer is larger than {} bytes", req.limit));
+            }
+            out.extend_from_slice(&chunk[..read]);
         }
         Ok(Response { status, body: out })
     }

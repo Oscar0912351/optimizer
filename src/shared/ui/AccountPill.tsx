@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { en } from "../i18n/en";
+import { Avatar } from "./Avatar";
 import { useFlow } from "../../app/store";
 
 /** 07 §5.9, B44: guest by default; `Sign in` opens the sign-in screen (plan 11 §1). */
@@ -76,9 +77,7 @@ export function AccountPill() {
       return (
         <div className="acct-box" ref={box}>
           <button className="acct" aria-haspopup="menu" aria-expanded={shown} aria-label={en.account.menu(account.handle)} onClick={() => setOpen(!open)}>
-            <span className="av" aria-hidden="true">
-              {account.handle.charAt(0).toUpperCase()}
-            </span>
+            <Avatar account={account} size="sm" />
             <span>@{account.handle}</span>
           </button>
           {shown && (

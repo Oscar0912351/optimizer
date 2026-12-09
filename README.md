@@ -22,6 +22,7 @@ The app only calls the network from its Rust core, never from the UI. A guest on
 |---|---|
 | `github.com/Oscar0912351/optimizer` releases | Update check, at most once a day. Downloads only after you click |
 | `ossidev.dk` | Only if you choose to sign in with OSSI |
+| `lh3.googleusercontent.com`, `avatars.githubusercontent.com`, `cdn.discordapp.com`, `media.discordapp.net` | Only when signed in and your OSSI account has a picture from Google, GitHub or Discord: the app fetches that picture to show it |
 
 No analytics, no crash upload, no telemetry.
 
