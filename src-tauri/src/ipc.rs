@@ -4,7 +4,9 @@
 
 use tauri_specta::{collect_commands, collect_events, Builder};
 
-use crate::commands::{account, app, apply, external, measure, plan, reboot, scan, startup};
+use crate::commands::{
+    account, app, apply, external, measure, plan, reboot, scan, settings, startup,
+};
 use crate::events::{
     AccountChangedEvent, ApplyProgressEvent, ApplyStartedEvent, CloseRequestedEvent,
     MeasureProgressEvent, ResumeEvent, ScanProgressEvent,
@@ -42,6 +44,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             account::cancel_sign_in,
             account::sign_out,
             account::copy_sign_in_link,
+            settings::ui_prefs,
+            settings::set_ui_prefs,
+            settings::excluded,
         ])
         .events(collect_events![
             ScanProgressEvent,

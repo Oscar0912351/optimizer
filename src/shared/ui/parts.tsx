@@ -97,9 +97,12 @@ export function Segmented<T extends string>({
   label,
   value,
   options,
+  small,
   onChange,
 }: {
   label: string;
+  /** The smaller size, inside a row. */
+  small?: boolean;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -115,7 +118,7 @@ export function Segmented<T extends string>({
     event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[options.indexOf(next)]?.focus();
   };
   return (
-    <div className="seg glass" role="radiogroup" aria-label={label} onKeyDown={onKey}>
+    <div className={small ? "seg glass sm" : "seg glass"} role="radiogroup" aria-label={label} onKeyDown={onKey}>
       {options.map((option) => (
         <button key={option.value} role="radio" aria-checked={option.value === value} tabIndex={option.value === value ? 0 : -1} onClick={() => onChange(option.value)}>
           {option.label}

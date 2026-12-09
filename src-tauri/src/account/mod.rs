@@ -231,10 +231,12 @@ impl Account {
         Some(saved)
     }
 
-    /// The whole sign-in (08 §3.2). `on_waiting` is told once the browser has
-    /// been asked to open. Returns when signed in, cancelled or failed.
+    /// The whole sign-in (08 §3.2). `create` asks Central to show its sign-up
+    /// form to someone who is not signed in there (plan 11 §1). `on_waiting`
+    /// is told once the browser has been asked to open. Returns when signed in, cancelled or failed.
     pub fn sign_in(
         &self,
+        create: bool,
         on_waiting: impl FnOnce(AccountStatus),
     ) -> (AccountStatus, Option<AccountNotice>) {
         if matches!(
@@ -262,11 +264,12 @@ impl Account {
         };
         let redirect_uri = listener.redirect_uri();
         let link = format!(
-            "https://{}/authorize?client_id={CLIENT_ID}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state={}",
+            "https://{}/authorize?client_id={CLIENT_ID}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state={}{}",
             http::HOST,
             redirect_uri.replace(':', "%3A").replace('/', "%2F"),
             pkce.challenge,
-            pkce.state
+            pkce.state,
+            if create { "&intent=register" } else { "" }
         );
         let cancel = Arc::new(AtomicBool::new(false));
         {

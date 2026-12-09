@@ -1,6 +1,7 @@
 //! The loopback listener for one sign-in (08 §3.2): `127.0.0.1` with a port
-//! Windows picks, only `GET /callback` with `Host: 127.0.0.1:{port}`, a small
-//! static page and then closed.
+//! Windows picks, only `GET /callback` with `Host: 127.0.0.1:{port}`. The
+//! browser is then sent on to Central's own page (plan 11 §2), with nothing
+//! from the request but the outcome, and the listener closes.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -9,8 +10,19 @@ use std::time::{Duration, Instant};
 
 use super::crypto::constant_eq;
 
+/// Shown only by a browser that does not follow the redirect.
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>OSSI Optimizer</title><body style=\"font:16px system-ui;margin:4rem\"><p>Signed in. You can close this tab and return to OSSI Optimizer.</p>";
 const FAILED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>OSSI Optimizer</title><body style=\"font:16px system-ui;margin:4rem\"><p>Sign-in did not complete. You can close this tab and try again in OSSI Optimizer.</p>";
+
+/// Central's page for the end of a sign-in. A fixed address: only the outcome
+/// is added, never anything the browser sent.
+fn result_page(outcome: &str) -> String {
+    format!(
+        "https://{}/authorize?result={outcome}&client_id={}",
+        super::http::HOST,
+        super::CLIENT_ID
+    )
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wait {
@@ -83,20 +95,28 @@ impl Listener {
             }
         }
         let text = String::from_utf8_lossy(&buffer[..len]);
-        let (status, page, result) = match parse(&text, self.port) {
-            None => ("404 Not Found", "", None),
+        let (status, page, outcome, result) = match parse(&text, self.port) {
+            None => ("404 Not Found", "", None, None),
             Some(query) => {
                 let got = value(&query, "state").unwrap_or_default();
                 match (value(&query, "code"), value(&query, "error")) {
                     (Some(code), None) if constant_eq(got.as_bytes(), state.as_bytes()) => {
-                        ("200 OK", DONE_PAGE, Some(Wait::Code(code)))
+                        ("302 Found", DONE_PAGE, Some("ok"), Some(Wait::Code(code)))
                     }
-                    _ => ("200 OK", FAILED_PAGE, Some(Wait::Refused)),
+                    _ => (
+                        "302 Found",
+                        FAILED_PAGE,
+                        Some("failed"),
+                        Some(Wait::Refused),
+                    ),
                 }
             }
         };
+        let location = outcome
+            .map(|outcome| format!("Location: {}\r\n", result_page(outcome)))
+            .unwrap_or_default();
         let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}",
+            "HTTP/1.1 {status}\r\n{location}Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}",
             page.len()
         );
         let _ = stream.write_all(response.as_bytes());
@@ -197,7 +217,11 @@ mod tests {
         assert_eq!(result, Wait::Code("abc0".into()));
         assert!(other.starts_with("HTTP/1.1 404"));
         assert!(wrong_host.starts_with("HTTP/1.1 404"));
-        assert!(done.contains("Signed in. You can close this tab"));
+        assert!(done.starts_with("HTTP/1.1 302"));
+        assert!(done.contains(
+            "\r\nLocation: https://ossidev.dk/authorize?result=ok&client_id=ossi-optimizer\r\n"
+        ));
+        assert!(!done.contains("abc"), "the code must not be sent on");
     }
 
     #[test]
@@ -216,7 +240,11 @@ mod tests {
                 Instant::now() + Duration::from_secs(10),
             );
             assert_eq!(result, Wait::Refused);
-            assert!(client.join().unwrap().contains("did not complete"));
+            let answer = client.join().unwrap();
+            assert!(answer.contains(
+                "\r\nLocation: https://ossidev.dk/authorize?result=failed&client_id=ossi-optimizer\r\n"
+            ));
+            assert!(answer.contains("did not complete"));
         }
     }
 

@@ -110,13 +110,25 @@ export const commands = {
 	accountStatus: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("account_status", undefined, options),
 	/**
 	 *  Opens OSSI's sign-in in the user's browser and waits for it (08 §3.2):
-	 *  done, cancelled, failed or 5 minutes.
+	 *  done, cancelled, failed or 5 minutes. `create` opens the sign-up form
+	 *  for someone without an account (plan 11 §1).
 	 */
-	signIn: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_in", undefined, options),
+	signIn: (create: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_in", { create }, options),
 	cancelSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_sign_in", undefined, options),
 	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_out", undefined, options),
 	/**  Only while signing in; the link has only public values (08 §3.2). */
 	copySignInLink: (options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_sign_in_link", undefined, options),
+	/**
+	 *  What the UI remembers between starts (plan 11 §3). A missing or damaged
+	 *  file gives the defaults.
+	 */
+	uiPrefs: (options?: InvokeOptions) => __TAURI_INVOKE<UiPrefs>("ui_prefs", undefined, options),
+	setUiPrefs: (prefs: UiPrefs, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_ui_prefs", { prefs }, options),
+	/**
+	 *  The changes deselected for future plans (B27), for the Settings page.
+	 *  `set_excluded` selects one again.
+	 */
+	excluded: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("excluded", undefined, options),
 };
 
 /** Events */
@@ -476,7 +488,11 @@ export type External =
 /**  Virus & threat protection settings, for Tamper Protection (B28). */
 { target: "windows_security" } | 
 /**  One of a tweak's sources in the catalogue. */
-{ target: "source"; tweak: string; index: number };
+{ target: "source"; tweak: string; index: number } | 
+/**  The signed-in user's account at OSSI Central. */
+{ target: "account" } | { target: "terms" } | { target: "privacy" } | 
+/**  The app's public repository. */
+{ target: "repository" };
 
 /**  The readable reasons in 05 §7.3. */
 export type FailReason = "access_denied" | "not_found" | "written_back" | "timeout" | "interrupted" | 
@@ -1574,6 +1590,15 @@ export type UacInfo = {
 	 */
 	admin_prompt: Probe<number>,
 	secure_desktop: Probe<boolean>,
+};
+
+export type UiPrefs = {
+	/**  The idle measurement before the plan and after applying (06 §4). */
+	measure: boolean,
+	/**  The plan shown first once a scan is done. */
+	first_plan: PlanKind,
+	/**  The sign-in screen was shown at the first start (B44). */
+	welcomed: boolean,
 };
 
 export type UnavailableReason = 

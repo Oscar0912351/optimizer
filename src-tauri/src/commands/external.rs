@@ -27,7 +27,16 @@ pub enum External {
     /// Virus & threat protection settings, for Tamper Protection (B28).
     WindowsSecurity,
     /// One of a tweak's sources in the catalogue.
-    Source { tweak: String, index: u32 },
+    Source {
+        tweak: String,
+        index: u32,
+    },
+    /// The signed-in user's account at OSSI Central.
+    Account,
+    Terms,
+    Privacy,
+    /// The app's public repository.
+    Repository,
 }
 
 /// Opens a page in the user's browser or a Windows settings page. Goes
@@ -44,6 +53,10 @@ pub fn open_external(state: State<'_, AppState>, target: External) -> Result<(),
             .and_then(|t| t.sources.get(*index as usize))
             .filter(|url| url.starts_with("https://"))
             .cloned(),
+        External::Account => Some("https://ossidev.dk/dashboard".to_owned()),
+        External::Terms => Some("https://ossidev.dk/legal/terms".to_owned()),
+        External::Privacy => Some("https://ossidev.dk/legal/privacy".to_owned()),
+        External::Repository => Some(env!("CARGO_PKG_REPOSITORY").to_owned()),
     };
     let result = match address {
         Some(address) => open(&address),

@@ -16,10 +16,7 @@ pub struct Saved {
 }
 
 fn path() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
-    Ok(PathBuf::from(base)
-        .join("dk.ossidev.optimizer")
-        .join("account.dat"))
+    Ok(crate::prefs::local_dir()?.join("account.dat"))
 }
 
 /// None when there is no file, or it cannot be opened by this user (another

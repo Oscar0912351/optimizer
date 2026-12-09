@@ -3,6 +3,7 @@ mod commands;
 pub mod error;
 mod events;
 mod ipc;
+mod prefs;
 mod state;
 
 use error::{AppError, Context};

@@ -1,9 +1,9 @@
-import type { ItemStatus, MeasureProgress, Plan_Serialize, RunReport_Serialize, Run_Serialize, ScanResult_Serialize } from "../shared/bindings";
+import type { AccountStatus_Serialize, ItemStatus, MeasureProgress, Plan_Serialize, RunReport_Serialize, Run_Serialize, ScanResult_Serialize } from "../shared/bindings";
 import { duration, planName } from "../shared/format";
 import { en } from "../shared/i18n/en";
 import type { DialModel, Seg } from "../shared/ui/Dial";
 import { bucketOf } from "../screens/report/status";
-import type { HistoryState, Screen, Tab } from "./store";
+import type { HistoryState, Page, Screen } from "./store";
 
 /** The scan steps, in the order the engine reports them (02 §8). */
 export const SCAN_STEPS = Object.keys(en.scan.steps) as (keyof typeof en.scan.steps)[];
@@ -124,7 +124,30 @@ function pcDial(scan: ScanResult_Serialize | null): DialModel {
   };
 }
 
-function screenDial(screen: Screen, scanThisPc: () => void): DialModel {
+/** Plan 11 §1: where the sign-in stands. Green once Central has answered. */
+function accountDial(account: AccountStatus_Serialize): DialModel {
+  const t = en.signin;
+  switch (account.state) {
+    case "guest":
+      return { layout: "alert", tone: "ember", full: "ember", center: { kind: "message", icon: "mark", title: t.title, meta: t.meta }, label: t.title };
+    case "signing_in":
+      return { layout: "alert", tone: "quiet", center: { kind: "message", icon: "spin", title: en.account.signingIn, meta: en.account.signingInBody }, label: en.account.signingIn };
+    case "signed_in": {
+      const handle = `@${account.handle}`;
+      const meta = account.offline ? en.account.offline : en.account.signedInWith;
+      return { layout: "alert", tone: "ok", full: "ok", center: { kind: "message", icon: "ok", title: handle, meta }, label: label(handle, meta) };
+    }
+    case "unavailable":
+      return { layout: "alert", tone: "dark", center: { kind: "message", icon: "mark", title: en.account.unavailable }, label: en.account.unavailable };
+  }
+}
+
+function settingsDial(version: string | null): DialModel {
+  const meta = version ? en.settings.versionOf(version) : undefined;
+  return { layout: "side", tone: "dark", center: { kind: "message", icon: "mark", title: en.app.shortName, meta }, label: label(en.app.name, meta) };
+}
+
+function screenDial(screen: Screen, scanThisPc: () => void, measure: boolean): DialModel {
   switch (screen.name) {
     case "booting":
       return { layout: "center", tone: "dark", center: { kind: "empty" }, label: en.app.name };
@@ -135,7 +158,7 @@ function screenDial(screen: Screen, scanThisPc: () => void): DialModel {
     case "recovered":
       return { layout: "alert", tone: "ember", full: "ember", center: { kind: "message", icon: "mark", title: en.recovered.eyebrow }, label: en.recovered.eyebrow };
     case "idle":
-      return { layout: "center", tone: "ember", full: "ember", center: { kind: "action", title: en.idle.cta, meta: en.idle.meta, run: scanThisPc }, label: en.idle.cta };
+      return { layout: "center", tone: "ember", full: "ember", center: { kind: "action", title: en.idle.cta, meta: measure ? en.idle.meta : en.idle.metaQuick, run: scanThisPc }, label: en.idle.cta };
     case "scanning": {
       const total = screen.progress?.total ?? SCAN_STEPS.length;
       const done = screen.progress?.completed ?? 0;
@@ -178,8 +201,22 @@ function screenDial(screen: Screen, scanThisPc: () => void): DialModel {
  * What the dial shows right now (07b §10.2). One function, so the dial can stay
  * mounted while the screens around it change.
  */
-export function dialOf(state: { screen: Screen; page: Tab; history: HistoryState; lastScan: ScanResult_Serialize | null }, scanThisPc: () => void): DialModel {
+export function dialOf(
+  state: {
+    screen: Screen;
+    page: Page;
+    history: HistoryState;
+    lastScan: ScanResult_Serialize | null;
+    account: AccountStatus_Serialize;
+    version: string | null;
+    /** Whether a scan also measures (plan 11 §3); the start screen says how long it takes. */
+    measure: boolean;
+  },
+  scanThisPc: () => void,
+): DialModel {
+  if (state.page === "account") return accountDial(state.account);
   if (state.page === "history") return historyDial(state.history);
   if (state.page === "pc") return pcDial(state.lastScan);
-  return screenDial(state.screen, scanThisPc);
+  if (state.page === "settings") return settingsDial(state.version);
+  return screenDial(state.screen, scanThisPc, state.measure);
 }

@@ -29,13 +29,14 @@ pub fn account_status(account: State<'_, Account>) -> AccountStatus {
 }
 
 /// Opens OSSI's sign-in in the user's browser and waits for it (08 §3.2):
-/// done, cancelled, failed or 5 minutes.
+/// done, cancelled, failed or 5 minutes. `create` opens the sign-up form
+/// for someone without an account (plan 11 §1).
 #[tauri::command]
 #[specta::specta]
-pub async fn sign_in(app: AppHandle) -> Result<AccountStatus, CommandError> {
+pub async fn sign_in(app: AppHandle, create: bool) -> Result<AccountStatus, CommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         let account = app.state::<Account>();
-        let (status, notice) = account.sign_in(|waiting| {
+        let (status, notice) = account.sign_in(create, |waiting| {
             announce(&app, waiting, None);
         });
         announce(&app, status, notice)

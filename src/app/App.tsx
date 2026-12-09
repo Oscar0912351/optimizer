@@ -11,6 +11,7 @@ import { Recovered } from "../screens/blocked/Recovered";
 import { History } from "../screens/history/History";
 import { ConfirmUndo, UndoFailed, Undoing, UndoResult } from "../screens/history/UndoOverlays";
 import { Idle } from "../screens/idle/Idle";
+import { SignIn } from "../screens/account/SignIn";
 import { ThisPc } from "../screens/pc/ThisPc";
 import { ConfirmAllIn } from "../screens/plans/ConfirmAllIn";
 import { Plans } from "../screens/plans/Plans";
@@ -18,9 +19,10 @@ import { Report } from "../screens/report/Report";
 import { After } from "../screens/scanning/After";
 import { Measuring } from "../screens/scanning/Measuring";
 import { Scanning } from "../screens/scanning/Scanning";
+import { Settings } from "../screens/settings/Settings";
 import { Waiting } from "../screens/waiting/Waiting";
 import { dialOf } from "./dial";
-import { useFlow, type Screen, type Tab } from "./store";
+import { BUSY, useFlow, type Page, type Screen, type Tab } from "./store";
 import "./app.css";
 
 function listenAll(listeners: Promise<() => void>[]) {
@@ -38,11 +40,9 @@ function listenAll(listeners: Promise<() => void>[]) {
   };
 }
 
-/** While the engine works, the pages stay where they are (07 §2, §6). */
-const BUSY: Screen["name"][] = ["booting", "blocked", "scanning", "measuring", "applying", "after"];
 /** 07 §4: nothing but the countdown changes while a measurement runs. */
 const STILL: Screen["name"][] = ["measuring", "after"];
-const KEYS: Record<string, Tab> = { "1": "optimize", "2": "history", "3": "pc" };
+const KEYS: Record<string, Tab> = { "1": "optimize", "2": "history", "3": "pc", "4": "settings", ",": "settings" };
 /** A little longer than `--d-move`, so the glide always finishes. */
 const MOVE_MS = 460;
 
@@ -55,10 +55,17 @@ export function App() {
   const lastScan = useFlow((s) => s.lastScan);
   const closeRequested = useFlow((s) => s.closeRequested);
   const openTab = useFlow((s) => s.openTab);
+  const account = useFlow((s) => s.account);
+  const accountOpen = useFlow((s) => s.accountOpen);
+  const version = useFlow((s) => s.version);
+  const measure = useFlow((s) => s.prefs.measure);
   const busy = BUSY.includes(screen.name);
   const still = STILL.includes(screen.name);
-  const page: Tab = busy ? "optimize" : tab;
-  const dial = useMemo(() => dialOf({ screen, page, history, lastScan }, scanThisPc), [screen, page, history, lastScan]);
+  const page: Page = busy ? "optimize" : accountOpen ? "account" : tab;
+  const dial = useMemo(
+    () => dialOf({ screen, page, history, lastScan, account, version, measure }, scanThisPc),
+    [screen, page, history, lastScan, account, version, measure],
+  );
 
   // The dial glides when it changes place, but follows a window resize at once.
   const [layout, setLayout] = useState(dial.layout);
@@ -98,6 +105,11 @@ export function App() {
         flow.setOverlay(null);
         return;
       }
+      if (event.key === "Escape" && !flow.overlay && flow.accountOpen && !BUSY.includes(flow.screen.name)) {
+        event.preventDefault();
+        flow.closeAccount();
+        return;
+      }
       const target = event.ctrlKey ? KEYS[event.key] : undefined;
       if (!target) return;
       if (BUSY.includes(flow.screen.name) || flow.overlay?.name === "undoing") return;
@@ -110,14 +122,14 @@ export function App() {
 
   return (
     <div className="win" data-still={still || undefined}>
-      <TitleBar tabs={screen.name !== "booting" && screen.name !== "blocked"} tab={page} disabled={busy} onTab={(t) => void openTab(t)} />
+      <TitleBar tabs={screen.name !== "booting" && screen.name !== "blocked"} tab={page === "account" ? null : page} pill={page !== "account"} disabled={busy} onTab={(t) => void openTab(t)} />
       <div className="stage" data-layout={dial.layout} data-tone={dial.tone} data-moving={moving || undefined}>
         <div className="amb" aria-hidden="true">
           <i className="g1" />
           <i className="g2" />
         </div>
         <Dial model={dial} />
-        {page === "history" ? <History /> : page === "pc" ? <ThisPc scan={lastScan} /> : <ScreenView screen={screen} />}
+        {page === "account" ? <SignIn /> : page === "history" ? <History /> : page === "pc" ? <ThisPc scan={lastScan} /> : page === "settings" ? <Settings /> : <ScreenView screen={screen} />}
       </div>
       <OverlayView />
       <Toasts />

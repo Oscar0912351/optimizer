@@ -6,6 +6,7 @@ pub mod measure;
 pub mod plan;
 pub mod reboot;
 pub mod scan;
+pub mod settings;
 pub mod startup;
 
 use tauri::{AppHandle, Manager};

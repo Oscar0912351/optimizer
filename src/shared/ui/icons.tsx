@@ -10,9 +10,9 @@ export function Arrow() {
   );
 }
 
-export function Check() {
+export function Check({ size = 14 }: { size?: number }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
       <path d="M3.5 8.6l3 3 6-7" {...line} strokeWidth="1.9" />
     </svg>
   );

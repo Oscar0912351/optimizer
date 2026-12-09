@@ -1,4 +1,4 @@
-import { Arrow, Mark, Stop } from "./icons";
+import { Arrow, Check, Mark, Stop } from "./icons";
 
 /** What one segment of the ring says (07b §10.1). */
 export type Seg = "ember" | "red" | "ok" | "hot" | "wait" | "dim";
@@ -9,14 +9,14 @@ export type DialCenter =
   | { kind: "count"; label?: string; value: string; unit?: string; long?: boolean }
   /** The dial is the button (start screen). */
   | { kind: "action"; title: string; meta: string; run: () => void }
-  | { kind: "message"; icon?: "stop" | "mark"; title: string; meta?: string };
+  | { kind: "message"; icon?: "stop" | "mark" | "spin" | "ok"; title: string; meta?: string };
 
 export interface DialModel {
   /** In the middle, to the left of the sheet, or smaller above a blocking message. */
   layout: "center" | "side" | "alert";
-  tone: "ember" | "quiet" | "dark" | "red";
+  tone: "ember" | "quiet" | "dark" | "red" | "ok";
   /** One closed ring, or one segment per thing counted. */
-  full?: "ember" | "red";
+  full?: "ember" | "red" | "ok";
   segs?: Seg[];
   /** The outer marks; `lit` of them glow while a measurement counts down. */
   ticks?: { total: number; lit: number };
@@ -98,7 +98,11 @@ function Center({ center }: { center: DialCenter }) {
     case "message":
       return (
         <div className="dc">
-          {center.icon && <span className="ic">{center.icon === "stop" ? <Stop /> : <Mark size={30} />}</span>}
+          {center.icon && (
+            <span className="ic">
+              {center.icon === "stop" ? <Stop /> : center.icon === "spin" ? <i className="spin big" /> : center.icon === "ok" ? <Check size={30} /> : <Mark size={30} />}
+            </span>
+          )}
           <div className="go">{center.title}</div>
           {center.meta && <div className="meta">{center.meta}</div>}
         </div>

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { en } from "../i18n/en";
 import { useFlow } from "../../app/store";
 
-/** 07 §5.9, B35: guest by default; signing in only adds a name. */
+/** 07 §5.9, B44: guest by default; `Sign in` opens the sign-in screen (plan 11 §1). */
 export function AccountPill() {
   const account = useFlow((s) => s.account);
-  const signIn = useFlow((s) => s.signIn);
+  const openAccount = useFlow((s) => s.openAccount);
   const cancelSignIn = useFlow((s) => s.cancelSignIn);
   const signOut = useFlow((s) => s.signOut);
   const copySignInLink = useFlow((s) => s.copySignInLink);
@@ -36,7 +36,7 @@ export function AccountPill() {
     case "guest":
       return (
         <div className="acct-box">
-          <button className="acct" onClick={() => void signIn()}>
+          <button className="acct" onClick={openAccount}>
             {en.account.signIn}
           </button>
         </div>

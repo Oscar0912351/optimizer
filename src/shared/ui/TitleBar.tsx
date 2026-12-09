@@ -8,7 +8,10 @@ import type { Tab } from "../../app/store";
 type Props = {
   /** The pages show only once the app may run (07 §2). */
   tabs: boolean;
-  tab: Tab;
+  /** Null on the sign-in screen, which is no tab. */
+  tab: Tab | null;
+  /** The account pill is hidden on the sign-in screen itself. */
+  pill: boolean;
   /** No switching while the engine scans, measures or applies (07 §2). */
   disabled: boolean;
   onTab: (tab: Tab) => void;
@@ -18,6 +21,7 @@ const TABS: { tab: Tab; label: string; title: string }[] = [
   { tab: "optimize", label: en.app.navOptimize, title: en.shortcuts.optimize },
   { tab: "history", label: en.app.navHistory, title: en.shortcuts.history },
   { tab: "pc", label: en.app.navPc, title: en.shortcuts.pc },
+  { tab: "settings", label: en.app.navSettings, title: en.shortcuts.settings },
 ];
 
 function windowCall(action: () => Promise<void>, what: string) {
@@ -25,7 +29,7 @@ function windowCall(action: () => Promise<void>, what: string) {
 }
 
 /** 07b §10.1: the brand, one glass capsule for the pages, the account and the window buttons. */
-export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
+export function TitleBar({ tabs, tab, pill, disabled, onTab }: Props) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -61,7 +65,7 @@ export function TitleBar({ tabs, tab, disabled, onTab }: Props) {
         </nav>
       )}
       <div className="bar-r" data-tauri-drag-region>
-        {tabs && <AccountPill />}
+        {tabs && pill && <AccountPill />}
         <div className="wcs">
           <button className="wc" aria-label={en.app.minimize} onClick={() => windowCall(() => win.minimize(), "minimize")}>
             <svg viewBox="0 0 10 10" aria-hidden="true">

@@ -625,3 +625,47 @@ button.acct:hover {
     --ug: 22px;
   }
 }
+
+/* ───────── sign-in and settings (plan 11) ───────── */
+
+.stage[data-tone="ok"] {
+  --gc: 66, 217, 138;
+  --uc: 66, 217, 138;
+  --go: 0.5;
+  --under-glow: 0.3;
+}
+
+.stage[data-tone="ok"] .dc .ic {
+  color: var(--ok);
+}
+
+.dc .ic:has(.spin) {
+  color: inherit;
+}
+
+.spin.big {
+  width: 26px;
+  height: 26px;
+  border-width: 2.4px;
+}
+
+.under .link.below {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.last .link {
+  color: var(--dim);
+  font-weight: 450;
+}
+
+@container (max-width: 999px) {
+  .nav button {
+    padding: 0 12px;
+  }
+
+  .acct {
+    max-width: 132px;
+  }
+}

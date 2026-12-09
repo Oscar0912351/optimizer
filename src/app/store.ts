@@ -21,6 +21,7 @@ import {
   type ScanResult_Serialize,
   type Startup_Serialize,
   type TweakInfo,
+  type UiPrefs,
   type UndoReport_Serialize,
   type Warning,
 } from "../shared/bindings";
@@ -59,7 +60,12 @@ export type Screen =
   | { name: "report"; os: OsInfo; report: RunReport_Serialize }
   | { name: "failed"; os: OsInfo | null; error: CommandError };
 
-export type Tab = "optimize" | "history" | "pc";
+export type Tab = "optimize" | "history" | "pc" | "settings";
+/** What the stage shows: a tab, or the sign-in screen over it (plan 11 §1). */
+export type Page = Tab | "account";
+
+/** While the engine works, the pages stay where they are (07 §2, §6). */
+export const BUSY: Screen["name"][] = ["booting", "blocked", "scanning", "measuring", "applying", "after"];
 
 /** The History tab, beside the flow (07 §5.8). */
 export interface HistoryState {
@@ -99,10 +105,24 @@ interface Flow {
   closeRequested: boolean;
   /** Sign-in is identity only (B11); nothing in the flow reads it. */
   account: AccountStatus_Serialize;
+  /** The sign-in screen is open (plan 11 §1, B44). */
+  accountOpen: boolean;
+  /** What the app remembers between starts (plan 11 §3). */
+  prefs: UiPrefs;
+  /** The app's version, for Settings. Null until the engine has answered. */
+  version: string | null;
+  /** The changes deselected for future plans (B27), for Settings. `ids` is null until read. */
+  excluded: { ids: string[] | null; error: CommandError | null; saving: boolean };
 
+  setPrefs: (patch: Partial<UiPrefs>) => Promise<void>;
+  openAccount: () => void;
+  closeAccount: () => void;
+  loadExcluded: () => Promise<void>;
+  includeAgain: (ids: string[]) => Promise<void>;
   loadAccount: () => Promise<void>;
   onAccountChanged: (status: AccountStatus_Serialize, notice: AccountNotice | null) => void;
-  signIn: () => Promise<void>;
+  /** `create` opens Central's sign-up form instead of its sign-in. */
+  signIn: (create: boolean) => Promise<void>;
   cancelSignIn: () => Promise<void>;
   signOut: () => Promise<void>;
   copySignInLink: () => Promise<void>;
@@ -254,6 +274,51 @@ export const useFlow = create<Flow>((set, get) => {
     toasts: [],
     closeRequested: false,
     account: { state: "guest" },
+    accountOpen: false,
+    // Until the file is read: as if the welcome was shown, so nothing flashes.
+    prefs: { measure: true, first_plan: "optimized", welcomed: true },
+    version: null,
+    excluded: { ids: null, error: null, saving: false },
+
+    setPrefs: async (patch) => {
+      const prefs = { ...get().prefs, ...patch };
+      set({ prefs });
+      try {
+        await commands.setUiPrefs(prefs);
+      } catch (error) {
+        console.error("saving the settings failed", asCommandError(error));
+        get().pushToast(en.settings.saveFailed);
+      }
+    },
+
+    openAccount: () => {
+      // While the engine works the pages stay put, so the sign-in starts at once.
+      if (BUSY.includes(get().screen.name)) void get().signIn(false);
+      else set({ accountOpen: true, overlay: null });
+    },
+
+    closeAccount: () => set({ accountOpen: false }),
+
+    loadExcluded: async () => {
+      set({ excluded: { ...get().excluded, error: null } });
+      try {
+        set({ excluded: { ids: await commands.excluded(), error: null, saving: false } });
+      } catch (error) {
+        set({ excluded: { ...get().excluded, error: asCommandError(error), saving: false } });
+      }
+    },
+
+    includeAgain: async (ids) => {
+      if (get().excluded.saving) return;
+      set({ excluded: { ...get().excluded, saving: true, error: null } });
+      try {
+        for (const id of ids) await commands.setExcluded(id, false);
+        await get().loadExcluded();
+        await rebuildPlans();
+      } catch (error) {
+        set({ excluded: { ...get().excluded, error: asCommandError(error), saving: false } });
+      }
+    },
 
     loadAccount: async () => {
       try {
@@ -270,9 +335,9 @@ export const useFlow = create<Flow>((set, get) => {
       if (notice === "signed_out_offline") get().pushToast(en.account.signedOutOffline);
     },
 
-    signIn: async () => {
+    signIn: async (create) => {
       try {
-        set({ account: await commands.signIn() });
+        set({ account: await commands.signIn(create) });
       } catch (error) {
         console.error("sign-in failed", asCommandError(error));
         get().pushToast(en.account.signInFailed);
@@ -304,9 +369,12 @@ export const useFlow = create<Flow>((set, get) => {
       set({ screen: { name: "booting" }, overlay: null, tab: "optimize" });
       try {
         await commands.launchRun();
-        const [startup, info] = await Promise.all([commands.startupCheck(), commands.catalogInfo()]);
+        const [startup, info, prefs, app] = await Promise.all([commands.startupCheck(), commands.catalogInfo(), commands.uiPrefs(), commands.appInfo()]);
         const screen = fromStartup(startup);
-        set({ screen, catalog: Object.fromEntries(info.map((t) => [t.id, t])) });
+        // B44: the sign-in screen shows once, the first time the app reaches the start screen.
+        const welcome = screen.name === "idle" && !prefs.welcomed;
+        set({ screen, catalog: Object.fromEntries(info.map((t) => [t.id, t])), prefs, version: app.version, accountOpen: welcome });
+        if (welcome) void get().setPrefs({ welcomed: true });
         if (screen.name === "waiting") await get().checkWaiting();
       } catch (error) {
         fail(error);
@@ -316,18 +384,22 @@ export const useFlow = create<Flow>((set, get) => {
     scanThisPc: async () => {
       const os = osOf(get().screen);
       if (!os) return;
-      set({ screen: { name: "scanning", os, progress: null }, tab: "optimize", overlay: null, toasts: [] });
+      set({ screen: { name: "scanning", os, progress: null }, tab: "optimize", accountOpen: false, overlay: null, toasts: [] });
       try {
         const scan = await commands.scan();
-        set({ screen: { name: "measuring", os, scan, progress: null }, lastScan: scan });
+        set({ lastScan: scan });
         let before: Measurement_Serialize | null = null;
-        try {
-          before = await commands.measure("before");
-        } catch (error) {
-          if (!isCancelled(error)) throw error;
+        // Plan 11 §3: with the measurement switched off, the plan shows at once.
+        if (get().prefs.measure) {
+          set({ screen: { name: "measuring", os, scan, progress: null } });
+          try {
+            before = await commands.measure("before");
+          } catch (error) {
+            if (!isCancelled(error)) throw error;
+          }
         }
         const [plans, warnings] = await Promise.all([commands.buildPlans(), commands.planWarnings()]);
-        set({ screen: { name: "plan_ready", os, scan, before, plans, warnings, view: "optimized", saving: false, error: null } });
+        set({ screen: { name: "plan_ready", os, scan, before, plans, warnings, view: get().prefs.first_plan, saving: false, error: null } });
       } catch (error) {
         fail(error);
       }
@@ -474,7 +546,8 @@ export const useFlow = create<Flow>((set, get) => {
     },
 
     openTab: async (tab) => {
-      set({ tab, overlay: null });
+      set({ tab, overlay: null, accountOpen: false });
+      if (tab === "settings") await get().loadExcluded();
       if (tab === "history") {
         set({ history: { ...get().history, open: null } });
         await get().loadHistory();
