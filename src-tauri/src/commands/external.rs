@@ -33,6 +33,8 @@ pub enum External {
     },
     /// The signed-in user's account at OSSI Central.
     Account,
+    /// Central's page for a forgotten password (B55).
+    ForgotPassword,
     Terms,
     Privacy,
     /// The app's public repository.
@@ -54,6 +56,7 @@ pub fn open_external(state: State<'_, AppState>, target: External) -> Result<(),
             .filter(|url| url.starts_with("https://"))
             .cloned(),
         External::Account => Some("https://ossidev.dk/dashboard".to_owned()),
+        External::ForgotPassword => Some("https://ossidev.dk/forgot-password".to_owned()),
         External::Terms => Some("https://ossidev.dk/legal/terms".to_owned()),
         External::Privacy => Some("https://ossidev.dk/legal/privacy".to_owned()),
         External::Repository => Some(env!("CARGO_PKG_REPOSITORY").to_owned()),

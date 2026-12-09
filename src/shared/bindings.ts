@@ -111,13 +111,25 @@ export const commands = {
 	/**
 	 *  Opens OSSI's sign-in in the user's browser and waits for it (08 §3.2):
 	 *  done, cancelled, failed or 5 minutes. `create` opens the sign-up form
-	 *  for someone without an account (plan 11 §1).
+	 *  for someone without an account (plan 11 §1); `provider` goes straight
+	 *  to Google, Discord or GitHub (B55).
 	 */
-	signIn: (create: boolean, options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_in", { create }, options),
+	signIn: (create: boolean, provider: Provider | null, options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_in", { create, provider }, options),
 	cancelSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_sign_in", undefined, options),
 	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<AccountStatus_Serialize>("sign_out", undefined, options),
 	/**  Only while signing in; the link has only public values (08 §3.2). */
 	copySignInLink: (options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_sign_in_link", undefined, options),
+	/**  Email and password typed in the app; they go to Central only (B55). */
+	passwordSignIn: (email: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<SignInStep_Serialize>("password_sign_in", { email, password }, options),
+	/**  A new account in Central; it signs in once the emailed code is entered. */
+	createAccount: (username: string, email: string, password: string, acceptTerms: boolean, options?: InvokeOptions) => __TAURI_INVOKE<SignInStep_Serialize>("create_account", { username, email, password, acceptTerms }, options),
+	verifyEmail: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<SignInStep_Serialize>("verify_email", { code }, options),
+	resendCode: (options?: InvokeOptions) => __TAURI_INVOKE<null>("resend_code", undefined, options),
+	acceptTerms: (options?: InvokeOptions) => __TAURI_INVOKE<SignInStep_Serialize>("accept_terms", undefined, options),
+	/**  `backup`: one of the account's backup codes instead of the app's code. */
+	twoFactor: (code: string, backup: boolean, options?: InvokeOptions) => __TAURI_INVOKE<SignInStep_Serialize>("two_factor", { code, backup }, options),
+	/**  Forgets a password sign-in that waits for a code, the terms or 2FA. */
+	cancelPasswordSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_password_sign_in", undefined, options),
 	/**
 	 *  What the UI remembers between starts (plan 11 §3). A missing or damaged
 	 *  file gives the defaults.
@@ -168,9 +180,10 @@ export type AccountStatus = AccountStatus_Serialize | AccountStatus_Deserialize;
 export type AccountStatus_Deserialize = { state: "guest" } | 
 /**
  *  Waiting for the browser. `browser_opened` is false when Explorer could
- *  not open it, so the UI offers `Copy sign-in link`.
+ *  not open it, so the UI offers `Copy sign-in link`. `provider` is the
+ *  button the user chose, when it was Google, Discord or GitHub.
  */
-{ state: "signing_in"; browser_opened: boolean } | 
+{ state: "signing_in"; browser_opened: boolean; provider?: Provider | null } | 
 /**
  *  `offline`: Central could not be reached at start; the stored name is shown.
  *  `avatar` is the account's picture as a `data:` URL (B53); without one
@@ -182,9 +195,10 @@ export type AccountStatus_Deserialize = { state: "guest" } |
 export type AccountStatus_Serialize = { state: "guest" } | 
 /**
  *  Waiting for the browser. `browser_opened` is false when Explorer could
- *  not open it, so the UI offers `Copy sign-in link`.
+ *  not open it, so the UI offers `Copy sign-in link`. `provider` is the
+ *  button the user chose, when it was Google, Discord or GitHub.
  */
-{ state: "signing_in"; browser_opened: boolean } | 
+{ state: "signing_in"; browser_opened: boolean; provider: Provider | null } | 
 /**
  *  `offline`: Central could not be reached at start; the stored name is shown.
  *  `avatar` is the account's picture as a `data:` URL (B53); without one
@@ -498,7 +512,9 @@ export type External =
 /**  One of a tweak's sources in the catalogue. */
 { target: "source"; tweak: string; index: number } | 
 /**  The signed-in user's account at OSSI Central. */
-{ target: "account" } | { target: "terms" } | { target: "privacy" } | 
+{ target: "account" } | 
+/**  Central's page for a forgotten password (B55). */
+{ target: "forgot_password" } | { target: "terms" } | { target: "privacy" } | 
 /**  The app's public repository. */
 { target: "repository" };
 
@@ -1017,6 +1033,12 @@ export type ProductType = "workstation" | "server" | "domain_controller";
 
 export type Protection = "off" | "on" | "locked";
 
+/**
+ *  A sign-in provider Central knows (B55). The browser goes straight to it
+ *  instead of Central's login form.
+ */
+export type Provider = "google" | "discord" | "github";
+
 export type Reboot = "none" | "sign_out" | "required";
 
 export type RebootReason = 
@@ -1336,6 +1358,58 @@ export type SecurityInfo = {
 	system_drive_encryption: Probe<DriveEncryption>,
 	secure_boot: Probe<SecureBoot>,
 };
+
+export type SignInError = 
+/**
+ *  Wrong email or password, or an account without a password (it signs
+ *  in with Google, Discord or GitHub).
+ */
+"wrong_credentials" | "too_many_attempts" | 
+/**  The account or this network is blocked. */
+"blocked" | "wrong_code" | "code_expired" | 
+/**  The email or username is taken. */
+"account_exists" | 
+/**  Central refused what was typed; `message` says why. */
+"invalid" | 
+/**  The account must choose a username on ossidev.dk first. */
+"finish_in_browser" | 
+/**  Nothing is waiting any more: start again. */
+"expired" | "offline" | "failed";
+
+/**  Where a password sign-in stands after each call. */
+export type SignInStep = SignInStep_Serialize | SignInStep_Deserialize;
+
+/**  Where a password sign-in stands after each call. */
+export type SignInStep_Deserialize = 
+/**  Signed in. The status is also sent as an event. */
+{ step: "done"; status: AccountStatus_Deserialize } | 
+/**  A 6-digit code was emailed to `email`; the account must confirm it. */
+{ step: "verify_email"; email: string } | 
+/**  A code from the authenticator app, or one of the backup codes. */
+{ step: "two_factor" } | 
+/**  The current terms and privacy policy must be accepted first. */
+{ step: "accept_terms" } | 
+/**
+ *  `message` is Central's own English text when it says more than the
+ *  reason, e.g. what is wrong with a username or how long to wait.
+ */
+{ step: "failed"; reason: SignInError; message?: string | null };
+
+/**  Where a password sign-in stands after each call. */
+export type SignInStep_Serialize = 
+/**  Signed in. The status is also sent as an event. */
+{ step: "done"; status: AccountStatus_Serialize } | 
+/**  A 6-digit code was emailed to `email`; the account must confirm it. */
+{ step: "verify_email"; email: string } | 
+/**  A code from the authenticator app, or one of the backup codes. */
+{ step: "two_factor" } | 
+/**  The current terms and privacy policy must be accepted first. */
+{ step: "accept_terms" } | 
+/**
+ *  `message` is Central's own English text when it says more than the
+ *  reason, e.g. what is wrong with a username or how long to wait.
+ */
+{ step: "failed"; reason: SignInError; message: string | null };
 
 export type SkipCause = "already_set" | ({ unknown: UnknownReason }) & { requires_failed?: never } | 
 /**  A tweak it requires failed or was skipped (05 §7.3). */

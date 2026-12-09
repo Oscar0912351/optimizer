@@ -1,13 +1,17 @@
-//! OSSI sign-in (08 §3): loopback and PKCE in the user's own browser, tokens
-//! only in Rust, the refresh token sealed with DPAPI. Signing in only gives
-//! identity (B11); nothing in the app depends on it.
+//! OSSI sign-in (08 §3): loopback and PKCE in the user's own browser, or
+//! email and password typed in the app (`password.rs`, B55). Tokens only in
+//! Rust, the refresh token sealed with DPAPI. Signing in only gives identity
+//! (B11); nothing in the app depends on it.
 
 mod avatar;
 mod clipboard;
 mod crypto;
 mod http;
 mod loopback;
+mod password;
 mod store;
+
+pub use password::SignInStep;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -25,9 +29,11 @@ const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 pub enum AccountStatus {
     Guest,
     /// Waiting for the browser. `browser_opened` is false when Explorer could
-    /// not open it, so the UI offers `Copy sign-in link`.
+    /// not open it, so the UI offers `Copy sign-in link`. `provider` is the
+    /// button the user chose, when it was Google, Discord or GitHub.
     SigningIn {
         browser_opened: bool,
+        provider: Option<Provider>,
     },
     /// `offline`: Central could not be reached at start; the stored name is shown.
     /// `avatar` is the account's picture as a `data:` URL (B53); without one
@@ -41,6 +47,26 @@ pub enum AccountStatus {
     Unavailable {
         reason: UnavailableReason,
     },
+}
+
+/// A sign-in provider Central knows (B55). The browser goes straight to it
+/// instead of Central's login form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    Google,
+    Discord,
+    Github,
+}
+
+impl Provider {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Discord => "discord",
+            Self::Github => "github",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -66,6 +92,8 @@ struct Inner {
     access_token: Option<String>,
     link: Option<String>,
     cancel: Option<Arc<AtomicBool>>,
+    /// A password sign-in waiting for the emailed code, the terms or 2FA.
+    pending: Option<password::Pending>,
 }
 
 #[derive(Default)]
@@ -105,43 +133,56 @@ enum Call<T> {
     Offline,
 }
 
-fn call<T: for<'de> Deserialize<'de>>(
+/// One request to Central. None when Central could not be reached. Only the
+/// event, the status and the duration are logged (08 §3.5), never a body.
+fn send(
     method: &str,
     path: &str,
     bearer: Option<&str>,
     json: Option<serde_json::Value>,
-) -> Call<T> {
+) -> Option<http::Response> {
     let started = Instant::now();
     let body = json.map(|v| v.to_string());
     match http::request(method, path, bearer, body.as_deref()) {
         Ok(response) => {
-            // 08 §3.5: only the event, the status and the duration are logged.
             log::info!(
                 "account: {method} {path} -> {} in {} ms",
                 response.status,
                 started.elapsed().as_millis()
             );
-            if (200..300).contains(&response.status) {
-                match serde_json::from_slice(&response.body) {
-                    Ok(value) => Call::Ok(value),
-                    Err(e) => {
-                        log::warn!("account: unexpected answer from {path}: {e}");
-                        Call::Offline
-                    }
-                }
-            } else if response.status == 400 || response.status == 401 || response.status == 403 {
-                Call::Refused
-            } else {
-                Call::Offline
-            }
+            Some(response)
         }
         Err(e) => {
             log::info!(
                 "account: {method} {path} failed after {} ms: {e}",
                 started.elapsed().as_millis()
             );
-            Call::Offline
+            None
         }
+    }
+}
+
+fn call<T: for<'de> Deserialize<'de>>(
+    method: &str,
+    path: &str,
+    bearer: Option<&str>,
+    json: Option<serde_json::Value>,
+) -> Call<T> {
+    let Some(response) = send(method, path, bearer, json) else {
+        return Call::Offline;
+    };
+    if (200..300).contains(&response.status) {
+        match serde_json::from_slice(&response.body) {
+            Ok(value) => Call::Ok(value),
+            Err(e) => {
+                log::warn!("account: unexpected answer from {path}: {e}");
+                Call::Offline
+            }
+        }
+    } else if response.status == 400 || response.status == 401 || response.status == 403 {
+        Call::Refused
+    } else {
+        Call::Offline
     }
 }
 
@@ -257,12 +298,15 @@ impl Account {
         Some(saved)
     }
 
-    /// The whole sign-in (08 §3.2). `create` asks Central to show its sign-up
-    /// form to someone who is not signed in there (plan 11 §1). `on_waiting`
-    /// is told once the browser has been asked to open. Returns when signed in, cancelled or failed.
+    /// The whole sign-in in the browser (08 §3.2). `create` asks Central to
+    /// show its sign-up form to someone who is not signed in there (plan 11
+    /// §1); `provider` sends the browser straight to Google, Discord or GitHub
+    /// (B55). `on_waiting` is told once the browser has been asked to open.
+    /// Returns when signed in, cancelled or failed.
     pub fn sign_in(
         &self,
         create: bool,
+        provider: Option<Provider>,
         on_waiting: impl FnOnce(AccountStatus),
     ) -> (AccountStatus, Option<AccountNotice>) {
         if matches!(
@@ -271,6 +315,7 @@ impl Account {
         ) {
             return (self.status(), None);
         }
+        lock(self).pending = None;
         let failed = |account: &Account| {
             (
                 account.set(AccountStatus::Guest),
@@ -290,12 +335,13 @@ impl Account {
         };
         let redirect_uri = listener.redirect_uri();
         let link = format!(
-            "https://{}/authorize?client_id={CLIENT_ID}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state={}{}",
+            "https://{}/authorize?client_id={CLIENT_ID}&redirect_uri={}&code_challenge={}&code_challenge_method=S256&state={}{}{}",
             http::HOST,
             redirect_uri.replace(':', "%3A").replace('/', "%2F"),
             pkce.challenge,
             pkce.state,
-            if create { "&intent=register" } else { "" }
+            if create { "&intent=register" } else { "" },
+            provider.map(|p| format!("&provider={}", p.as_str())).unwrap_or_default()
         );
         let cancel = Arc::new(AtomicBool::new(false));
         {
@@ -304,7 +350,10 @@ impl Account {
             inner.cancel = Some(cancel.clone());
         }
         let browser_opened = crate::commands::external::open(&link).is_ok();
-        on_waiting(self.set(AccountStatus::SigningIn { browser_opened }));
+        on_waiting(self.set(AccountStatus::SigningIn {
+            browser_opened,
+            provider,
+        }));
 
         let wait = listener.wait(&pkce.state, &cancel, Instant::now() + SIGN_IN_TIMEOUT);
         drop(listener);
@@ -355,7 +404,11 @@ impl Account {
     /// Ends the session in Central too (08 §3.6). The file goes, also when
     /// Central cannot be reached.
     pub fn sign_out(&self) -> (AccountStatus, Option<AccountNotice>) {
-        let token = lock(self).access_token.take();
+        let token = {
+            let mut inner = lock(self);
+            inner.pending = None;
+            inner.access_token.take()
+        };
         let reached = match token {
             Some(token) => !matches!(
                 call::<serde_json::Value>(

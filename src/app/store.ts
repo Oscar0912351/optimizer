@@ -13,11 +13,13 @@ import {
   type OsInfo,
   type PlanKind,
   type Plans_Serialize,
+  type Provider,
   type Restart,
   type RunReport_Serialize,
   type RunSummary_Serialize,
   type Run_Serialize,
   type ScanProgress,
+  type SignInStep_Serialize,
   type ScanResult_Serialize,
   type Startup_Serialize,
   type TweakInfo,
@@ -121,9 +123,20 @@ interface Flow {
   includeAgain: (ids: string[]) => Promise<void>;
   loadAccount: () => Promise<void>;
   onAccountChanged: (status: AccountStatus_Serialize, notice: AccountNotice | null) => void;
-  /** `create` opens Central's sign-up form instead of its sign-in. */
-  signIn: (create: boolean) => Promise<void>;
+  /** In the browser. `create` opens Central's sign-up form instead of its
+   * sign-in; `provider` goes straight to Google, Discord or GitHub (B55). */
+  signIn: (create: boolean, provider?: Provider) => Promise<void>;
   cancelSignIn: () => Promise<void>;
+  /** The steps of a password sign-in in the app (B55). Each answers where it
+   * stands; the screen keeps that, Rust keeps the password. */
+  passwordSignIn: (email: string, password: string) => Promise<SignInStep_Serialize>;
+  createAccount: (username: string, email: string, password: string, acceptTerms: boolean) => Promise<SignInStep_Serialize>;
+  verifyEmail: (code: string) => Promise<SignInStep_Serialize>;
+  /** False when the code could not be sent. */
+  resendCode: () => Promise<boolean>;
+  acceptTerms: () => Promise<SignInStep_Serialize>;
+  twoFactor: (code: string, backup: boolean) => Promise<SignInStep_Serialize>;
+  cancelPasswordSignIn: () => void;
   signOut: () => Promise<void>;
   copySignInLink: () => Promise<void>;
 
@@ -208,6 +221,18 @@ export const useFlow = create<Flow>((set, get) => {
         return { name: "waiting", os: startup.os, run: startup.run, checking: true, restart: null, error: null };
       default:
         return { name: "blocked", startup };
+    }
+  };
+
+  /** A step that fails in IPC reads as a failed sign-in, never as silence. */
+  const signInStep = async (run: () => Promise<SignInStep_Serialize>): Promise<SignInStep_Serialize> => {
+    try {
+      const step = await run();
+      if (step.step === "done") set({ account: step.status });
+      return step;
+    } catch (error) {
+      console.error("sign-in step failed", asCommandError(error));
+      return { step: "failed", reason: "failed", message: null };
     }
   };
 
@@ -335,9 +360,9 @@ export const useFlow = create<Flow>((set, get) => {
       if (notice === "signed_out_offline") get().pushToast(en.account.signedOutOffline);
     },
 
-    signIn: async (create) => {
+    signIn: async (create, provider) => {
       try {
-        set({ account: await commands.signIn(create) });
+        set({ account: await commands.signIn(create, provider ?? null) });
       } catch (error) {
         console.error("sign-in failed", asCommandError(error));
         get().pushToast(en.account.signInFailed);
@@ -346,6 +371,31 @@ export const useFlow = create<Flow>((set, get) => {
 
     cancelSignIn: async () => {
       await commands.cancelSignIn().catch((error: unknown) => console.error("cancel sign-in failed", error));
+    },
+
+    passwordSignIn: (email, password) => signInStep(() => commands.passwordSignIn(email, password)),
+
+    createAccount: (username, email, password, acceptTerms) =>
+      signInStep(() => commands.createAccount(username, email, password, acceptTerms)),
+
+    verifyEmail: (code) => signInStep(() => commands.verifyEmail(code)),
+
+    resendCode: async () => {
+      try {
+        await commands.resendCode();
+        return true;
+      } catch (error) {
+        console.error("sending a new code failed", asCommandError(error));
+        return false;
+      }
+    },
+
+    acceptTerms: () => signInStep(() => commands.acceptTerms()),
+
+    twoFactor: (code, backup) => signInStep(() => commands.twoFactor(code, backup)),
+
+    cancelPasswordSignIn: () => {
+      commands.cancelPasswordSignIn().catch((error: unknown) => console.error("cancelling the sign-in failed", error));
     },
 
     signOut: async () => {
