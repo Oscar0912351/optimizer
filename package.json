@@ -15,6 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "build:tauri": "node scripts/build-release.mjs",
     "build:tauri:dir": "node scripts/build-release.mjs --no-bundle",
+    "icons": "node scripts/icons.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "bindings": "cargo test -p ossi-optimizer --lib export_bindings",

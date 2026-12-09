@@ -35,12 +35,13 @@ export function Chevron() {
   );
 }
 
-/** The OSSI Optimizer mark: a ring and its centre. */
+/** The OSSI Optimizer mark: three plates with the top one lit, as in the app icon. */
 export function Mark({ size = 18 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      <circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
-      <circle cx="10" cy="10" r="2.5" fill="currentColor" />
+      <path d="M2.4 13.3 10 17.8l7.6-4.5" {...line} strokeWidth="1.6" opacity="0.35" />
+      <path d="M2.4 9.9 10 14.4l7.6-4.5" {...line} strokeWidth="1.6" opacity="0.6" />
+      <path d="M10 2l7.6 4.5L10 11 2.4 6.5z" fill="currentColor" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
     </svg>
   );
 }
