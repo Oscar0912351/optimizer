@@ -137,6 +137,8 @@ export function errorText(error: CommandError): string {
       return `${en.errors.internal} ${error.message}`;
     case "no_scan":
       return en.scan.failedTitle;
+    case "update":
+      return "message" in error.error && error.error.message ? error.error.message : error.error.reason;
     case "scan":
     case "measure":
     case "apply":

@@ -8,6 +8,7 @@ pub mod reboot;
 pub mod scan;
 pub mod settings;
 pub mod startup;
+pub mod update;
 
 use tauri::{AppHandle, Manager};
 

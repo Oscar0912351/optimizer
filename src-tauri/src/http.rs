@@ -1,7 +1,8 @@
 //! HTTPS through WinHTTP: Windows' own TLS and proxy settings, a 10 second
 //! timeout and `User-Agent: OSSI-Optimizer/{version} (Windows)` (08 §8).
-//! Only Central at `ossidev.dk` is contacted, and the account's picture on
-//! the identity CDN Central took it from (`avatar.rs`, B53).
+//! Only Central at `ossidev.dk` is contacted, the account's picture on the
+//! identity CDN Central took it from (`account/avatar.rs`, B53), and GitHub
+//! for updates (`update/net.rs`, 08 §7).
 
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
@@ -9,7 +10,8 @@ use windows::Win32::Networking::WinHttp::{
     WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
     WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_DISABLE_REDIRECTS,
     WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_DISABLE_FEATURE,
-    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_FLAG_NUMBER64,
+    WINHTTP_QUERY_LOCATION, WINHTTP_QUERY_STATUS_CODE,
 };
 
 pub const HOST: &str = "ossidev.dk";
@@ -20,6 +22,8 @@ const JSON_LIMIT: usize = 1 << 20;
 pub struct Response {
     pub status: u32,
     pub body: Vec<u8>,
+    /// `Location` of a redirect, when redirects are not followed.
+    pub location: Option<String>,
 }
 
 /// Closes a WinHTTP handle when dropped.
@@ -61,34 +65,91 @@ pub fn request(
     bearer: Option<&str>,
     json: Option<&str>,
 ) -> Result<Response, String> {
-    send(&Request {
-        host: HOST,
-        method,
-        path,
-        accept: "application/json",
-        bearer,
-        json,
-        limit: JSON_LIMIT,
-        redirects: true,
-    })
+    send(
+        &Request {
+            host: HOST,
+            method,
+            path,
+            accept: "application/json",
+            bearer,
+            json,
+            limit: JSON_LIMIT,
+            redirects: true,
+        },
+        &mut |_, _| {},
+    )
 }
 
 /// A GET to another host. Redirects are not followed, so the answer comes
 /// from `host` itself.
 pub fn get(host: &str, path: &str, accept: &str, limit: usize) -> Result<Response, String> {
-    send(&Request {
-        host,
-        method: "GET",
-        path,
-        accept,
-        bearer: None,
-        json: None,
-        limit,
-        redirects: false,
-    })
+    download(host, path, accept, limit, &mut |_, _| {})
 }
 
-fn send(req: &Request<'_>) -> Result<Response, String> {
+/// As `get`, and `progress` hears the bytes read so far and the size the
+/// server announced, if any.
+pub fn download(
+    host: &str,
+    path: &str,
+    accept: &str,
+    limit: usize,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<Response, String> {
+    send(
+        &Request {
+            host,
+            method: "GET",
+            path,
+            accept,
+            bearer: None,
+            json: None,
+            limit,
+            redirects: false,
+        },
+        progress,
+    )
+}
+
+/// One header as text, or `None` when the answer does not have it.
+///
+/// # Safety
+/// `request` is an open WinHTTP request whose response has been received.
+unsafe fn header_text(request: *mut core::ffi::c_void, info: u32) -> Option<String> {
+    let mut buffer = [0u16; 4096];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    WinHttpQueryHeaders(
+        request,
+        info,
+        PCWSTR::null(),
+        Some(buffer.as_mut_ptr().cast()),
+        &mut size,
+        std::ptr::null_mut(),
+    )
+    .ok()?;
+    let len = (size as usize / 2).min(buffer.len());
+    String::from_utf16(&buffer[..len]).ok()
+}
+
+/// One numeric header, or `None` when the answer does not have it.
+///
+/// # Safety
+/// As `header_text`.
+unsafe fn header_number(request: *mut core::ffi::c_void, info: u32) -> Option<u64> {
+    let mut value = 0u64;
+    let mut size = std::mem::size_of::<u64>() as u32;
+    WinHttpQueryHeaders(
+        request,
+        info | WINHTTP_QUERY_FLAG_NUMBER64,
+        PCWSTR::null(),
+        Some((&mut value as *mut u64).cast()),
+        &mut size,
+        std::ptr::null_mut(),
+    )
+    .ok()?;
+    Some(value)
+}
+
+fn send(req: &Request<'_>, progress: &mut dyn FnMut(u64, Option<u64>)) -> Result<Response, String> {
     let agent = HSTRING::from(format!(
         "OSSI-Optimizer/{} (Windows)",
         env!("CARGO_PKG_VERSION")
@@ -163,6 +224,14 @@ fn send(req: &Request<'_>) -> Result<Response, String> {
             std::ptr::null_mut(),
         )
         .map_err(|e| format!("WinHttpQueryHeaders: {e}"))?;
+        let location = (300..400)
+            .contains(&status)
+            .then(|| header_text(request.0, WINHTTP_QUERY_LOCATION))
+            .flatten();
+        let total = header_number(request.0, WINHTTP_QUERY_CONTENT_LENGTH);
+        if total.is_some_and(|total| total > req.limit as u64) {
+            return Err(format!("the answer is larger than {} bytes", req.limit));
+        }
         let mut out = Vec::new();
         let mut chunk = [0u8; 8192];
         loop {
@@ -182,8 +251,13 @@ fn send(req: &Request<'_>) -> Result<Response, String> {
                 return Err(format!("the answer is larger than {} bytes", req.limit));
             }
             out.extend_from_slice(&chunk[..read]);
+            progress(out.len() as u64, total);
         }
-        Ok(Response { status, body: out })
+        Ok(Response {
+            status,
+            body: out,
+            location,
+        })
     }
 }
 

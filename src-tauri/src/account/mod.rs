@@ -5,8 +5,7 @@
 
 mod avatar;
 mod clipboard;
-mod crypto;
-mod http;
+pub(crate) mod crypto;
 mod loopback;
 mod password;
 mod store;
@@ -19,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+use crate::http;
 
 const CLIENT_ID: &str = "ossi-optimizer";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);

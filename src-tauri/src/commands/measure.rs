@@ -14,6 +14,7 @@ use crate::state::AppState;
 #[specta::specta]
 pub async fn measure(app: AppHandle, phase: Phase) -> Result<Measurement, CommandError> {
     let result = blocking(app, move |app, state| {
+        let _measuring = state.measuring();
         let cancel = state.measure_cancel();
         let measurement = measure::measure(phase, None, &cancel, |progress| {
             if let Err(error) = MeasureProgressEvent(progress).emit(app) {

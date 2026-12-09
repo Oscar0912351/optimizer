@@ -141,6 +141,22 @@ export const commands = {
 	 *  `set_excluded` selects one again.
 	 */
 	excluded: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("excluded", undefined, options),
+	/**
+	 *  The last known status, without a request. `dev`/`unchecked` until the
+	 *  first background check answers.
+	 */
+	updateStatus: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateStatus_Serialize>("update_status", undefined, options),
+	/**  Checks GitHub now, and downloads a newer build at once (08 §7.2). */
+	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateStatus_Serialize>("update_check", undefined, options),
+	/**
+	 *  `Restart to update`. Refused while a task runs or a run waits, so the
+	 *  confirmation after a restart happens with the build that wrote (08 §7.2).
+	 */
+	updateInstall: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_install", undefined, options),
+	/**  The notes of the update that just finished, if not seen yet. */
+	updateWhatsNew: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsNew_Serialize | null>("update_whats_new", undefined, options),
+	/**  Marks the notes as seen, so they do not show again at the next start. */
+	updateWhatsNewDismiss: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_whats_new_dismiss", undefined, options),
 };
 
 /** Events */
@@ -152,6 +168,8 @@ export const events = {
 	applyStarted: makeEvent<ApplyStartedEvent_Serialize, ApplyStartedEvent_Deserialize>("apply://started"),
 	measureProgress: makeEvent<MeasureProgressEvent, MeasureProgressEvent>("measure://progress"),
 	scanProgress: makeEvent<ScanProgressEvent, ScanProgressEvent>("scan://progress"),
+	updateProgress: makeEvent<UpdateProgressEvent, UpdateProgressEvent>("update://progress"),
+	updateStatus: makeEvent<UpdateStatusEvent_Serialize, UpdateStatusEvent_Deserialize>("update://status"),
 };
 
 /* Types */
@@ -303,6 +321,8 @@ export type Bus = "nvme" | "sata" | "ata" | "usb" | "scsi" | "sas" | "raid" | "s
 
 export type Change = Change_Serialize | Change_Deserialize;
 
+export type ChangeKind = "new" | "improved" | "fixed";
+
 export type Change_Deserialize = {
 	target: Target_Deserialize,
 	current: OpValue,
@@ -340,7 +360,7 @@ export type CommandError = { kind: "scan"; error: ScanError } | { kind: "measure
 /**  Plans and apply need a scan first. */
 { kind: "no_scan" } | 
 /**  Another scan, apply, undo or confirmation runs. */
-{ kind: "task_running" } | 
+{ kind: "task_running" } | { kind: "update"; error: UpdateError } | 
 /**  The background thread stopped unexpectedly. */
 { kind: "internal"; message: string };
 
@@ -632,6 +652,11 @@ export type ItemStatus = "pending" | "writing" | "applied" | "pending_reboot" | 
  */
 "not_effective";
 
+export type LatestBuild = {
+	version: string,
+	build_id: number,
+};
+
 export type MeasureError = { error: "cancelled" };
 
 /**
@@ -872,8 +897,10 @@ export type OpValue = { kind: "absent" } | { kind: "dword"; value: number } | { 
 { kind: "text"; value: string } | 
 /**  A lower-case GUID without braces. */
 { kind: "guid"; value: string } | 
-/**  Our power plan is active, but a processor or PCI Express setting in
- it no longer has Windows' own value for the base plan (03 §4.1). */
+/**
+ *  Our power plan is active, but a processor or PCI Express setting in
+ *  it no longer has Windows' own value for the base plan (03 §4.1).
+ */
 { kind: "changed_scheme"; value: string } | { kind: "bool"; value: boolean } | 
 /**  An installed package by its full name. */
 { kind: "package"; value: string };
@@ -1049,6 +1076,25 @@ export type RebootReason =
 "component_servicing" | "windows_update" | 
 /**  Files queued to be replaced at the next start. */
 "file_renames";
+
+export type ReleaseChange = {
+	kind: ChangeKind,
+	text: string,
+};
+
+export type ReleaseEntry = ReleaseEntry_Serialize | ReleaseEntry_Deserialize;
+
+export type ReleaseEntry_Deserialize = {
+	version: string,
+	build_id: number,
+	changes?: ReleaseChange[],
+};
+
+export type ReleaseEntry_Serialize = {
+	version: string,
+	build_id: number,
+	changes: ReleaseChange[],
+};
 
 /**  The one-time task after a restart (B31, 05 §8.2) and why there is none. */
 export type Reopen = Reopen_Serialize | Reopen_Deserialize;
@@ -1773,6 +1819,88 @@ export type UnknownReason =
 /**  Why the machine is not supported. The scan stops when any applies. */
 export type Unsupported = { reason: "build_too_old"; build: number; minimum: number } | { reason: "not_x64"; arch: Arch } | { reason: "server" };
 
+/**  Why a check, a download or an install did not go through. */
+export type UpdateError = 
+/**  A build without a build id (`npm run dev:app`, `build:tauri:dir`). */
+{ reason: "not_installed" } | 
+/**  GitHub has no release yet. */
+{ reason: "no_release" } | { reason: "network"; message: string } | { reason: "manifest"; message: string } | 
+/**  The download does not match the hash in the manifest. */
+{ reason: "integrity" } | 
+/**  The signature does not verify against the embedded key. */
+{ reason: "not_genuine" } | 
+/**  A check or download already runs. */
+{ reason: "working" } | 
+/**  A scan, apply, undo or confirmation runs, here or in `ossi-opt`. */
+{ reason: "task_running" } | 
+/**  A run waits for a restart, a sign-out or Windows, or was interrupted. */
+{ reason: "run_waiting" } | 
+/**  A file or process on this PC. */
+{ reason: "local"; message: string };
+
+export type UpdateProgress = {
+	downloaded: number,
+	total: number,
+};
+
+/**  While an update downloads. */
+export type UpdateProgressEvent = UpdateProgress;
+
+export type UpdateState = 
+/**  No build id: checks are off. */
+"dev" | 
+/**  Not checked yet in this session. */
+"unchecked" | "checking" | "up_to_date" | 
+/**  A newer build exists; the download starts at once. */
+"available" | 
+/**  See `update://progress`. */
+"downloading" | 
+/**  Downloaded and verified, ready for `Restart to update`. */
+"ready" | 
+/**  The app is closing to install. */
+"installing" | 
+/**  The last check or download failed; `error` says why. */
+"failed";
+
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  The update status changed (08 §7.2). */
+export type UpdateStatusEvent = UpdateStatusEvent_Serialize | UpdateStatusEvent_Deserialize;
+
+/**  The update status changed (08 §7.2). */
+export type UpdateStatusEvent_Deserialize = UpdateStatus_Deserialize;
+
+/**  The update status changed (08 §7.2). */
+export type UpdateStatusEvent_Serialize = UpdateStatus_Serialize;
+
+export type UpdateStatus_Deserialize = {
+	state: UpdateState,
+	/**  The running app. */
+	version: string,
+	build_id?: number | null,
+	/**  The newest published build, once a check succeeded. */
+	latest?: LatestBuild | null,
+	/**  Notes for the builds newer than this one, newest first. */
+	pending: ReleaseEntry_Deserialize[],
+	/**  Unix seconds of the last check that reached GitHub. */
+	checked_at?: number | null,
+	error?: UpdateError | null,
+};
+
+export type UpdateStatus_Serialize = {
+	state: UpdateState,
+	/**  The running app. */
+	version: string,
+	build_id: number | null,
+	/**  The newest published build, once a check succeeded. */
+	latest: LatestBuild | null,
+	/**  Notes for the builds newer than this one, newest first. */
+	pending: ReleaseEntry_Serialize[],
+	/**  Unix seconds of the last check that reached GitHub. */
+	checked_at: number | null,
+	error: UpdateError | null,
+};
+
 export type VbsStatus = "off" | "enabled_not_running" | "running";
 
 export type Verdict = "better" | "worse" | "no_difference" | "unavailable";
@@ -1790,6 +1918,25 @@ export type Warning =
 { warning: "reboot_pending"; reasons: RebootReason[] } | 
 /**  A domain, Entra ID or MDM can write changes back. */
 { warning: "managed" };
+
+/**  What came since the build the user had, shown once after an update. */
+export type WhatsNew = WhatsNew_Serialize | WhatsNew_Deserialize;
+
+/**  What came since the build the user had, shown once after an update. */
+export type WhatsNew_Deserialize = {
+	from_build_id: number,
+	to_build_id: number,
+	version: string,
+	releases: ReleaseEntry_Deserialize[],
+};
+
+/**  What came since the build the user had, shown once after an update. */
+export type WhatsNew_Serialize = {
+	from_build_id: number,
+	to_build_id: number,
+	version: string,
+	releases: ReleaseEntry_Serialize[],
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

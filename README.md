@@ -20,7 +20,7 @@ The app only calls the network from its Rust core, never from the UI. A guest on
 
 | Where | When |
 |---|---|
-| `github.com/Oscar0912351/optimizer` releases | Update check, at most once a day. Downloads only after you click |
+| `github.com/Oscar0912351/optimizer` releases and GitHub's file servers | Update check 15 seconds after start, then once an hour. A new version downloads and verifies itself in the background; it is only installed when you choose Restart to update |
 | `ossidev.dk` | Only if you choose to sign in with OSSI. A password you type in the app goes there and nowhere else; it is never stored or logged |
 | `lh3.googleusercontent.com`, `avatars.githubusercontent.com`, `cdn.discordapp.com`, `media.discordapp.net` | Only when signed in and your OSSI account has a picture from Google, GitHub or Discord: the app fetches that picture to show it |
 

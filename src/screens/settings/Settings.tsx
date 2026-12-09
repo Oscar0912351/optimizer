@@ -83,6 +83,107 @@ function AccountRows() {
   }
 }
 
+function formatChecked(unix: number): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(
+    new Date(unix * 1000),
+  );
+}
+
+/** 08 §7.2: the update row under About — status, notes and the one action
+    that fits the state. Failed checks show Retry, never silence. */
+function UpdateRows() {
+  const update = useFlow((s) => s.update);
+  const updatePct = useFlow((s) => s.updatePct);
+  const updateBusy = useFlow((s) => s.updateBusy);
+  const checkUpdate = useFlow((s) => s.checkUpdate);
+  const installUpdate = useFlow((s) => s.installUpdate);
+  const setNotesOpen = useFlow((s) => s.setUpdateNotesOpen);
+  const waitingScreen = useFlow((s) => s.screen.name === "waiting");
+
+  if (!update) return <Loading label={t.loading} />;
+
+  if (update.state === "dev") {
+    return (
+      <div className="row one q">
+        <span className="t">{en.update.devBuild}</span>
+      </div>
+    );
+  }
+
+  const errorText = (() => {
+    const error = update.error;
+    if (!error) return null;
+    if (error.reason === "integrity") return en.update.integrityFailed;
+    if (error.reason === "not_genuine") return en.update.notGenuine;
+    if (error.reason === "run_waiting") return en.update.busyBody;
+    if (error.reason === "no_release") return null;
+    return error.reason === "network" || error.reason === "manifest" ? error.message : en.update.failedBody;
+  })();
+
+  const statusText = (() => {
+    switch (update.state) {
+      case "ready":
+        return update.latest ? `${en.update.restart} · v${update.latest.version}` : en.update.restart;
+      case "downloading":
+      case "available":
+        return updatePct !== null ? `${en.update.downloading} ${updatePct} %` : en.update.downloading;
+      case "installing":
+        return en.update.installing;
+      case "checking":
+        return t.checking;
+      case "failed":
+        return en.update.failed;
+      case "up_to_date":
+        return en.update.upToDate;
+      default:
+        return en.update.neverChecked;
+    }
+  })();
+
+  const hasNotes = (update.pending?.length ?? 0) > 0;
+  const canInstall = update.state === "ready" && !waitingScreen;
+
+  return (
+    <>
+      <div className="row">
+        <span className="t">{t.updates}</span>
+        <span className="b">
+          {statusText}
+          {update.checked_at != null && update.state !== "checking" ? ` · ${en.update.lastChecked} ${formatChecked(update.checked_at)}` : ""}
+        </span>
+        <span className="end row-end">
+          {hasNotes && (
+            <button className="mini" onClick={() => setNotesOpen(true)}>
+              {en.update.notes}
+            </button>
+          )}
+          {canInstall ? (
+            <button className="mini go" disabled={updateBusy !== null} onClick={() => void installUpdate()}>
+              {updateBusy === "install" ? en.update.installing : en.update.restart}
+            </button>
+          ) : update.state === "downloading" || update.state === "available" ? (
+            <span className="tag num">{updatePct !== null ? `${updatePct} %` : en.update.downloadingShort}</span>
+          ) : (
+            <button className="mini" disabled={updateBusy !== null} onClick={() => void checkUpdate()}>
+              {updateBusy === "check" ? t.checking : update.state === "failed" ? en.common.retry : t.checkNow}
+            </button>
+          )}
+        </span>
+      </div>
+      {errorText && (
+        <div className="row one q">
+          <span className="t warn">{errorText}</span>
+        </div>
+      )}
+      {update.state === "ready" && waitingScreen && (
+        <div className="row one q">
+          <span className="t">{en.update.busyBody}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Deselected() {
   const excluded = useFlow((s) => s.excluded);
   const loadExcluded = useFlow((s) => s.loadExcluded);
@@ -136,6 +237,7 @@ export function Settings() {
   const prefs = useFlow((s) => s.prefs);
   const setPrefs = useFlow((s) => s.setPrefs);
   const version = useFlow((s) => s.version);
+  const update = useFlow((s) => s.update);
   const changes = useFlow((s) => Object.keys(s.catalog).length);
   const openExternal = useFlow((s) => s.openExternal);
 
@@ -166,8 +268,12 @@ export function Settings() {
         <Group title={t.about} />
         <div className="row one">
           <span className="t">{t.version}</span>
-          <span className="tag num end">{version ?? en.common.dash}</span>
+          <span className="tag num end">
+            {version ?? en.common.dash}
+            {update?.build_id != null && <span className="build"> {formatChecked(update.build_id)}</span>}
+          </span>
         </div>
+        <UpdateRows />
         <div className="row one">
           <span className="t">{t.catalogue}</span>
           <span className="tag num end">{changes > 0 ? t.changes(changes) : en.common.dash}</span>

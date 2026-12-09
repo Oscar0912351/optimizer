@@ -18,6 +18,7 @@ const FOLDER: &str = "OSSI Optimizer";
 const RUNS: &str = "runs";
 const PREFERENCES: &str = "preferences.json";
 const LOCK: &str = "apply.lock";
+const UPDATES: &str = "updates";
 /// ERROR_SHARING_VIOLATION: another process holds the lock file.
 const SHARING_VIOLATION: i32 = 32;
 
@@ -128,6 +129,15 @@ impl Store {
 
     fn runs_dir(&self) -> PathBuf {
         self.root.join(RUNS)
+    }
+
+    /// The folder the app shell keeps downloaded updates in (08 §7). It
+    /// inherits the data folder's access list, so only SYSTEM and
+    /// Administrators can put a file there that the elevated app then runs.
+    pub fn updates_dir(&self) -> Result<PathBuf, StoreError> {
+        let dir = self.root.join(UPDATES);
+        fs::create_dir_all(&dir).map_err(|e| io(&dir, "created", e))?;
+        Ok(dir)
     }
 
     pub fn lock(&self) -> Result<StoreLock, StoreError> {

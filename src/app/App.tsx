@@ -20,6 +20,7 @@ import { After } from "../screens/scanning/After";
 import { Measuring } from "../screens/scanning/Measuring";
 import { Scanning } from "../screens/scanning/Scanning";
 import { Settings } from "../screens/settings/Settings";
+  import { WhatsNewHost } from "../screens/settings/WhatsNew";
 import { Waiting } from "../screens/waiting/Waiting";
 import { dialOf } from "./dial";
 import { BUSY, useFlow, type Page, type Screen, type Tab } from "./store";
@@ -89,9 +90,12 @@ export function App() {
       events.appResume.listen(() => void flow.boot()),
       events.appCloseRequested.listen(() => flow.setCloseRequested(true)),
       events.accountChanged.listen((e) => flow.onAccountChanged(e.payload.status, e.payload.notice)),
+      events.updateStatus.listen((e) => flow.onUpdateStatus(e.payload)),
+      events.updateProgress.listen((e) => flow.onUpdateProgress(e.payload)),
     ]);
     void flow.boot();
     void flow.loadAccount();
+    void flow.loadUpdate();
     return stop;
   }, []);
 
@@ -131,6 +135,7 @@ export function App() {
         {page === "account" ? <SignIn /> : page === "history" ? <History /> : page === "pc" ? <ThisPc scan={lastScan} /> : page === "settings" ? <Settings /> : <ScreenView screen={screen} />}
       </div>
       <OverlayView />
+      <WhatsNewHost />
       <Toasts />
       {closeRequested && <CloseDialog />}
     </div>

@@ -43,6 +43,16 @@ pub struct AccountChangedEvent {
     pub notice: Option<crate::account::AccountNotice>,
 }
 
+/// The update status changed (08 §7.2).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "update://status")]
+pub struct UpdateStatusEvent(pub crate::update::UpdateStatus);
+
+/// While an update downloads.
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[tauri_specta(event_name = "update://progress")]
+pub struct UpdateProgressEvent(pub crate::update::UpdateProgress);
+
 /// The window was asked to close while an apply runs (05 §7.4).
 #[derive(Debug, Clone, Serialize, Type, Event)]
 #[tauri_specta(event_name = "app://close-requested")]

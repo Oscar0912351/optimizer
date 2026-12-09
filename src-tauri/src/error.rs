@@ -89,6 +89,8 @@ pub enum CommandError {
     /// Another scan, apply, undo or confirmation runs.
     #[error("another task is running")]
     TaskRunning,
+    #[error("{error}")]
+    Update { error: crate::update::UpdateError },
     /// The background thread stopped unexpectedly.
     #[error("{message}")]
     Internal { message: String },
@@ -105,6 +107,12 @@ impl From<ossi_engine::store::StoreError> for CommandError {
         Self::Apply {
             error: ossi_engine::apply::ApplyError::Store { store },
         }
+    }
+}
+
+impl From<crate::update::UpdateError> for CommandError {
+    fn from(error: crate::update::UpdateError) -> Self {
+        Self::Update { error }
     }
 }
 

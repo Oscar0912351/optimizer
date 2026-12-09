@@ -19,7 +19,7 @@ const FAILED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>OSSI Optimi
 fn result_page(outcome: &str) -> String {
     format!(
         "https://{}/authorize?result={outcome}&client_id={}",
-        super::http::HOST,
+        crate::http::HOST,
         super::CLIENT_ID
     )
 }

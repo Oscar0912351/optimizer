@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { en } from "../i18n/en";
 import { AccountPill } from "./AccountPill";
 import { Mark } from "./icons";
+import { useFlow, BUSY } from "../../app/store";
 import type { Tab } from "../../app/store";
 
 type Props = {
@@ -26,6 +27,53 @@ const TABS: { tab: Tab; label: string; title: string }[] = [
 
 function windowCall(action: () => Promise<void>, what: string) {
   action().catch((error: unknown) => console.error(`window ${what} failed`, error));
+}
+
+/** 08 §7.2: a calm pill in the title bar while an update downloads or is
+    ready. Never during a scan, measurement or apply, and never while a run
+    waits — the install is refused in Rust then anyway. */
+function UpdatePill() {
+  const update = useFlow((s) => s.update);
+  const updatePct = useFlow((s) => s.updatePct);
+  const installUpdate = useFlow((s) => s.installUpdate);
+  const checkUpdate = useFlow((s) => s.checkUpdate);
+  const setNotesOpen = useFlow((s) => s.setUpdateNotesOpen);
+  const updateBusy = useFlow((s) => s.updateBusy);
+  const openTab = useFlow((s) => s.openTab);
+  const screen = useFlow((s) => s.screen);
+
+  if (!update || BUSY.includes(screen.name) || screen.name === "waiting") return null;
+  const hasNotes = (update.pending?.length ?? 0) > 0;
+
+  if (update.state === "ready") {
+    return (
+      <button
+        className="upill is-ready"
+        title={en.update.restartTitle}
+        disabled={updateBusy !== null}
+        onClick={() => void installUpdate()}
+      >
+        <i className="dot" aria-hidden="true" />
+        {updateBusy === "install" ? en.update.installing : en.update.restart}
+      </button>
+    );
+  }
+  if (update.state === "downloading" || update.state === "available") {
+    return (
+      <button className="upill is-loading" onClick={() => (hasNotes ? setNotesOpen(true) : void openTab("settings"))}>
+        <i className="spin" aria-hidden="true" />
+        {updatePct !== null ? `${updatePct} %` : en.update.downloadingShort}
+      </button>
+    );
+  }
+  if (update.state === "failed") {
+    return (
+      <button className="upill is-failed" title={en.update.failedTitle} onClick={() => void checkUpdate()}>
+        {en.update.failed}
+      </button>
+    );
+  }
+  return null;
 }
 
 /** 07b §10.1: the brand, one glass capsule for the pages, the account and the window buttons. */
@@ -65,6 +113,7 @@ export function TitleBar({ tabs, tab, pill, disabled, onTab }: Props) {
         </nav>
       )}
       <div className="bar-r" data-tauri-drag-region>
+        {tabs && pill && <UpdatePill />}
         {tabs && pill && <AccountPill />}
         <div className="wcs">
           <button className="wc" aria-label={en.app.minimize} onClick={() => windowCall(() => win.minimize(), "minimize")}>

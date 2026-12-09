@@ -1072,3 +1072,157 @@ button.acct:hover {
     max-width: 132px;
   }
 }
+
+/* 08 §7.2: the update pill in the title bar — same glass as the account pill. */
+.upill {
+  height: 30px;
+  margin: 15px 8px 0 0;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--fill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: background-color var(--d-fast);
+}
+
+.upill:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.upill:disabled {
+  opacity: 0.55;
+}
+
+.upill .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 8px rgba(255, 106, 43, 0.8);
+  flex: none;
+}
+
+.upill.is-ready {
+  color: #ffd9c4;
+}
+
+.upill .spin {
+  width: 11px;
+  height: 11px;
+  border-width: 1.5px;
+}
+
+.upill.is-failed {
+  color: var(--red-text);
+}
+
+/* Settings › About: the build date beside the version, and the row's buttons. */
+.tag .build {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.row-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini.go {
+  background: rgba(255, 106, 43, 0.22);
+  color: #ffd9c4;
+  box-shadow: inset 0 1px 0 rgba(255, 106, 43, 0.3);
+}
+
+.mini.go:hover:not(:disabled) {
+  background: rgba(255, 106, 43, 0.32);
+}
+
+.row .t.warn {
+  color: var(--red-text);
+}
+
+/* What's new: the notes in the dialog, newest build first, grouped by kind. */
+.dialog .notes {
+  max-height: 300px;
+  margin-top: 10px;
+  padding-right: 6px;
+}
+
+.notes .note + .note {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.notes .note h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.notes .kind {
+  margin-top: 8px;
+}
+
+.notes .kind b {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+
+.notes .kind b[data-kind="new"] {
+  color: var(--ember);
+}
+
+.notes .kind ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.notes .kind li {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.notes .kind li + li {
+  margin-top: 3px;
+}
+
+/* The hairline progress while the update downloads in the dialog. */
+.bar-track {
+  height: 2px;
+  margin-top: 14px;
+  border-radius: 1px;
+  background: var(--fill);
+  overflow: hidden;
+}
+
+.bar-track > span {
+  display: block;
+  height: 100%;
+  background: var(--ember);
+  transform-origin: left;
+  transition: transform var(--d-base) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-track > span {
+    transition: none;
+  }
+}

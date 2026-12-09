@@ -2,9 +2,11 @@ mod account;
 mod commands;
 pub mod error;
 mod events;
+mod http;
 mod ipc;
 mod prefs;
 mod state;
+mod update;
 
 use error::{AppError, Context};
 use ossi_engine::catalog::Catalog;
@@ -46,6 +48,7 @@ pub fn run() -> Result<(), AppError> {
         )
         .manage(AppState::new(catalog, launch_run))
         .manage(account::Account::default())
+        .manage(update::Updates::default())
         .invoke_handler(ipc.invoke_handler())
         .on_window_event(|window, event| {
             // 05 §7.4: closing during an apply asks first.
@@ -60,6 +63,7 @@ pub fn run() -> Result<(), AppError> {
         })
         .setup(move |app| {
             ipc.mount_events(app);
+            update::start(app.handle());
             // 08 §3.4: the stored sign-in is refreshed once, off the UI thread.
             let handle = app.handle().clone();
             std::thread::spawn(move || {

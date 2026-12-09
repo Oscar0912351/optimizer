@@ -25,6 +25,9 @@ import {
   type TweakInfo,
   type UiPrefs,
   type UndoReport_Serialize,
+  type UpdateProgress,
+  type UpdateStatus_Serialize,
+  type WhatsNew_Serialize,
   type Warning,
 } from "../shared/bindings";
 import { en, tweakTitle } from "../shared/i18n/en";
@@ -115,10 +118,27 @@ interface Flow {
   version: string | null;
   /** The changes deselected for future plans (B27), for Settings. `ids` is null until read. */
   excluded: { ids: string[] | null; error: CommandError | null; saving: boolean };
+  /** The last known update status, null until the engine has answered (08 §7.2). */
+  update: UpdateStatus_Serialize | null;
+  /** Download percent 0–100 while an update downloads, otherwise null. */
+  updatePct: number | null;
+  /** Notes of the update that just finished, shown once (null = none or seen). */
+  whatsNew: WhatsNew_Serialize | null;
+  /** The release notes dialog is open for a pending update. */
+  updateNotesOpen: boolean;
+  /** A manual check or install runs. */
+  updateBusy: "check" | "install" | null;
 
   setPrefs: (patch: Partial<UiPrefs>) => Promise<void>;
   openAccount: () => void;
   closeAccount: () => void;
+  loadUpdate: () => Promise<void>;
+  onUpdateStatus: (status: UpdateStatus_Serialize) => void;
+  onUpdateProgress: (progress: UpdateProgress) => void;
+  checkUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
+  setUpdateNotesOpen: (open: boolean) => void;
+  dismissWhatsNew: () => Promise<void>;
   loadExcluded: () => Promise<void>;
   includeAgain: (ids: string[]) => Promise<void>;
   loadAccount: () => Promise<void>;
@@ -304,6 +324,85 @@ export const useFlow = create<Flow>((set, get) => {
     prefs: { measure: true, first_plan: "optimized", welcomed: true },
     version: null,
     excluded: { ids: null, error: null, saving: false },
+    update: null,
+    updatePct: null,
+    whatsNew: null,
+    updateNotesOpen: false,
+    updateBusy: null,
+
+    loadUpdate: async () => {
+      try {
+        const [status, notes] = await Promise.all([commands.updateStatus(), commands.updateWhatsNew()]);
+        set({ update: status, whatsNew: notes });
+      } catch (error) {
+        console.error("update status failed", asCommandError(error));
+      }
+    },
+
+    onUpdateStatus: (status) => {
+      set({ update: status, ...(status.state !== "downloading" ? { updatePct: null } : {}) });
+    },
+
+    onUpdateProgress: (progress) => {
+      set({ updatePct: progress.total > 0 ? Math.min(100, Math.round((progress.downloaded / progress.total) * 100)) : null });
+    },
+
+    checkUpdate: async () => {
+      if (get().updateBusy) return;
+      set({ updateBusy: "check" });
+      try {
+        const status = await commands.updateCheck();
+        set({ update: status });
+      } catch (error) {
+        console.error("update check failed", asCommandError(error));
+        // The engine already moved the status to failed; refresh it.
+        try {
+          set({ update: await commands.updateStatus() });
+        } catch {
+          /* the status event or the next check carries it */
+        }
+      } finally {
+        set({ updateBusy: null });
+      }
+    },
+
+    installUpdate: async () => {
+      if (get().updateBusy) return;
+      set({ updateBusy: "install" });
+      try {
+        await commands.updateInstall();
+        // If this returns at all, the install never started (the app would
+        // be closing). The engine restored the previous status.
+      } catch (error) {
+        const commandError = asCommandError(error);
+        console.error("update install failed", commandError);
+        if (commandError.kind === "update" && commandError.error.reason === "run_waiting") {
+          get().pushToast(en.update.runWaiting);
+        } else if (commandError.kind === "update" && commandError.error.reason === "task_running") {
+          get().pushToast(en.errors.taskRunning);
+        } else {
+          get().pushToast(en.update.installFailed);
+        }
+        try {
+          set({ update: await commands.updateStatus() });
+        } catch {
+          /* next status event carries it */
+        }
+      } finally {
+        set({ updateBusy: null });
+      }
+    },
+
+    setUpdateNotesOpen: (open) => set({ updateNotesOpen: open }),
+
+    dismissWhatsNew: async () => {
+      set({ whatsNew: null });
+      try {
+        await commands.updateWhatsNewDismiss();
+      } catch (error) {
+        console.error("dismissing the notes failed", asCommandError(error));
+      }
+    },
 
     setPrefs: async (patch) => {
       const prefs = { ...get().prefs, ...patch };

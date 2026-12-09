@@ -23,6 +23,8 @@ pub struct AppState {
     busy: AtomicBool,
     /// Whether an apply runs, so closing the window asks first (05 §7.4).
     applying: AtomicBool,
+    /// Whether a measurement runs; the update check waits for it (06 §4).
+    measuring: AtomicBool,
     /// The run id the one-time task started the app with (05 §8.2).
     launch_run: Mutex<Option<String>>,
 }
@@ -46,6 +48,15 @@ impl Drop for Task<'_> {
     }
 }
 
+/// Held while a measurement runs; cleared when dropped, also on panic.
+pub struct Measuring<'a>(&'a AppState);
+
+impl Drop for Measuring<'_> {
+    fn drop(&mut self) {
+        self.0.measuring.store(false, Ordering::SeqCst);
+    }
+}
+
 impl AppState {
     pub fn new(catalog: Catalog, launch_run: Option<String>) -> Self {
         Self {
@@ -56,6 +67,7 @@ impl AppState {
             apply_cancel: Mutex::new(None),
             busy: AtomicBool::new(false),
             applying: AtomicBool::new(false),
+            measuring: AtomicBool::new(false),
             launch_run: Mutex::new(launch_run),
         }
     }
@@ -79,6 +91,17 @@ impl AppState {
 
     pub fn is_applying(&self) -> bool {
         self.applying.load(Ordering::SeqCst)
+    }
+
+    /// A task or a measurement runs, so background work waits.
+    pub fn is_busy(&self) -> bool {
+        self.busy.load(Ordering::SeqCst) || self.measuring.load(Ordering::SeqCst)
+    }
+
+    /// Held while a measurement runs.
+    pub fn measuring(&self) -> Measuring<'_> {
+        self.measuring.store(true, Ordering::SeqCst);
+        Measuring(self)
     }
 
     pub fn scan(&self) -> Option<ScanResult> {

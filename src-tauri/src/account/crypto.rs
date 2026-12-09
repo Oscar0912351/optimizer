@@ -60,6 +60,44 @@ pub fn base64(bytes: &[u8]) -> String {
     )
 }
 
+/// Decodes base64 with padding (RFC 4648 §4). Whitespace, a missing or
+/// misplaced `=` and bits left over in the last character are refused.
+pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let text = text.as_bytes();
+    if !text.len().is_multiple_of(4) {
+        return None;
+    }
+    let value = |c: u8| -> Option<u32> {
+        Some(u32::from(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        }))
+    };
+    let quads = text.len() / 4;
+    let mut out = Vec::with_capacity(quads * 3);
+    for (index, quad) in text.chunks(4).enumerate() {
+        let pad = quad.iter().rev().take_while(|&&c| c == b'=').count();
+        if pad > 2 || (pad > 0 && index + 1 != quads) {
+            return None;
+        }
+        let mut n = 0u32;
+        for (i, &c) in quad[..4 - pad].iter().enumerate() {
+            n |= value(c)? << (18 - 6 * i);
+        }
+        let bytes = n.to_be_bytes();
+        let kept = 3 - pad;
+        if bytes[1 + kept..].iter().any(|&b| b != 0) {
+            return None;
+        }
+        out.extend_from_slice(&bytes[1..=kept]);
+    }
+    Some(out)
+}
+
 /// Compares in time independent of where the values differ (08 §3.2).
 pub fn constant_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -165,6 +203,26 @@ mod tests {
         assert_eq!(base64(b"fooba"), "Zm9vYmE=");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
         assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
+    }
+
+    #[test]
+    fn base64_decode_reverses_base64() {
+        let samples: [&[u8]; 8] = [
+            b"",
+            b"f",
+            b"fo",
+            b"foo",
+            b"foob",
+            b"fooba",
+            b"foobar",
+            &[0xfb, 0xff],
+        ];
+        for bytes in samples {
+            assert_eq!(base64_decode(&base64(bytes)).unwrap(), bytes);
+        }
+        for bad in ["Zg=", "Zh==", "Zg==Zg==", "Z===", "Zm9 ", "-_8="] {
+            assert_eq!(base64_decode(bad), None, "{bad}");
+        }
     }
 
     #[test]

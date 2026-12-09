@@ -1,4 +1,6 @@
 fn main() {
+    // The build id of a release (scripts/build-release.mjs, 08 §7).
+    println!("cargo:rerun-if-env-changed=OSSI_OPTIMIZER_BUILD_ID");
     // Replaces Tauri's default manifest, so it must keep the Common Controls
     // dependency that the default declares (plan 08 §6.1).
     let windows =

@@ -3,7 +3,8 @@
 //! only, checks that it is a raster picture and hands the UI a `data:` URL,
 //! so the webview itself still reaches nothing (08 §8).
 
-use super::{crypto, http};
+use super::crypto;
+use crate::http;
 
 /// The identity CDNs Central's own relay trusts (`src/oauth/OAuthRelay.jsx`).
 const HOSTS: [&str; 4] = [
